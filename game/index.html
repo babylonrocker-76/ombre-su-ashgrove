@@ -434,7 +434,7 @@ for (let z = 50; z >= -95; z -= 22) for (const s of [-1, 1]) {
 // alberi: tronco con corteccia, rami e chiome di foglie (4 varianti, poi ruotate e scalate)
 const barkMat = pbr('bark', 1.2, { ns: 1.5, env: .3 });
 const leafTex = new THREE.Texture(IMG['foliage.png']); leafTex.colorSpace = THREE.SRGBColorSpace; leafTex.anisotropy = ANISO; leafTex.needsUpdate = true;
-const leafMats = [0x9aa48a, 0xa8986c, 0x7f8f78].map(c => regEnv(new THREE.MeshStandardMaterial({ map: leafTex, color: c, alphaTest: .45, alphaToCoverage: !LO, side: THREE.DoubleSide, roughness: .75 }), .4));
+const leafMats = [0x9aa48a, 0xa8986c, 0x7f8f78].map(c => regEnv(new THREE.MeshStandardMaterial({ map: leafTex, color: c, alphaTest: .45, side: THREE.DoubleSide, roughness: .75 }), .4));
 const leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTex, alphaTest: .45 });
 function treeVariant(seed) {
   let s = seed * 9301 + 49297; const R = (a, b) => { s = (s * 9301 + 49297) % 233280; return a + (s / 233280) * (b - a); };
@@ -512,7 +512,7 @@ place('covered_car', 'covered_car', -2.6, -84, 0);
 // erba alta a ciuffi (instanced) lontano da strade ed edifici
 if (!LO) {
   const gt = new THREE.Texture(IMG['grass.png']); gt.colorSpace = THREE.SRGBColorSpace; gt.needsUpdate = true;
-  const gm = new THREE.MeshStandardMaterial({ map: gt, alphaTest: .5, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .9, color: 0x9aa088 });
+  const gm = new THREE.MeshStandardMaterial({ map: gt, alphaTest: .5, side: THREE.DoubleSide, roughness: .9, color: 0x9aa088 });
   const gg = mergeGeometries([new THREE.PlaneGeometry(.9, .45).translate(0, .22, 0), new THREE.PlaneGeometry(.9, .45).translate(0, .22, 0).rotateY(Math.PI / 2)]);
   const N = HI ? 9000 : 4500, im = new THREE.InstancedMesh(gg, gm, N), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
   let n = 0;
@@ -683,7 +683,7 @@ const fleshTex = canvasTex(512, 512, g => {
   for (let i = 0; i < 2500; i++) { const v = rnd(-30, 30); g.fillStyle = `rgba(${60 + v},${70 + v},${58 + v},.25)`; const r = rnd(2, 14); g.beginPath(); g.arc(rnd(0, 512), rnd(0, 512), r, 0, 7); g.fill(); }
   for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(${rnd(60, 110)},${rnd(20, 40)},${rnd(30, 50)},.25)`; g.beginPath(); g.arc(rnd(0, 512), rnd(0, 512), rnd(6, 26), 0, 7); g.fill(); }
 }); fleshTex.wrapS = fleshTex.wrapT = THREE.RepeatWrapping; fleshTex.repeat.set(2, 2);
-const wMat = regEnv(new THREE.MeshPhysicalMaterial({ map: fleshTex, color: 0x9aa494, roughness: .32, metalness: 0, clearcoat: .8, clearcoatRoughness: .25, sheen: .3, sheenColor: new THREE.Color(0x4dbf7a),
+const wMat = regEnv(new THREE.MeshPhysicalMaterial({ map: fleshTex, color: 0x9aa494, roughness: .32, metalness: 0, clearcoat: .8, clearcoatRoughness: .25,
   emissive: 0x3dff7a, emissiveMap: veinTex, emissiveIntensity: .55, normalMap: skinN, normalScale: new THREE.Vector2(1.8, 1.8) }), 1.4);
 const mouthMat = new THREE.MeshStandardMaterial({ color: 0x0a1a0e, emissive: 0x2dbf5a, emissiveIntensity: .7, roughness: .2 });
 const toothMat = new THREE.MeshPhysicalMaterial({ color: 0xd8d2b0, roughness: .3, clearcoat: 1 });
@@ -1313,7 +1313,7 @@ const hand = new THREE.Group(); hand.scale.setScalar(.6); camera.add(hand);
 const handNoShadow = () => hand.traverse(o => { o.castShadow = false; o.receiveShadow = false; });
 // pelle: leggera lucentezza "sheen" che imita la diffusione sottocutanea, micro-rilievo dei pori
 const poreN = ltex('ph/concrete_normal.jpg', false).clone(); poreN.repeat.set(.08, .08);
-const skin = new THREE.MeshPhysicalMaterial({ color: 0xc48c6e, roughness: .52, sheen: .6, sheenColor: new THREE.Color(0xff8a6a), sheenRoughness: .45, normalMap: poreN, normalScale: new THREE.Vector2(.35, .35) });
+const skin = new THREE.MeshStandardMaterial({ color: 0xc48c6e, roughness: .55, emissive: 0x2a0c06, emissiveIntensity: .25, normalMap: poreN, normalScale: new THREE.Vector2(.35, .35) });
 const giMat = new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: .95, normalMap: ltex('ph/siding_normal.jpg', false).clone(), normalScale: new THREE.Vector2(.25, .25) });
 const nailMat = new THREE.MeshPhysicalMaterial({ color: 0xe8c0b0, roughness: .25, clearcoat: .6 });
 // pugno chiuso in prima persona: dorso, nocche, falangi piegate, pollice sopra le dita, polso
@@ -1346,6 +1346,15 @@ mkHand('shotgun', [[.05, .05, .7, 0, .05, -.3, 0x333333], [.06, .08, .3, 0, 0, .
 const rt = new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: LO ? 0 : 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
+// protezione: alcune schede video producono pixel NaN/infiniti nei materiali avanzati; il bloom li allargherebbe
+// in grandi rettangoli neri. Qui li azzeriamo prima di qualsiasi altro effetto.
+const sanitize = new ShaderPass({ uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 k = c.rgb;
+      bool ok = k.r >= 0. && k.r < 1e4 && k.g >= 0. && k.g < 1e4 && k.b >= 0. && k.b < 1e4;
+      gl_FragColor = ok ? vec4(min(k, vec3(64.)), 1.) : vec4(0., 0., 0., 1.); }` });
+composer.addPass(sanitize);
 // occlusione ambientale (GTAO): ombre di contatto negli angoli, sotto le auto, tra i mattoni
 let gtao = null;
 if (HI) { gtao = new GTAOPass(scene, camera, innerWidth, innerHeight); gtao.output = GTAOPass.OUTPUT.Default; gtao.blendIntensity = .85;
@@ -1381,7 +1390,7 @@ const grade = new ShaderPass({
   }`
 });
 composer.addPass(grade); composer.addPass(new OutputPass());
-addEventListener('resize', () => { composer.setSize(innerWidth, innerHeight); bloom.setSize(innerWidth, innerHeight); if (gtao) gtao.setSize(innerWidth, innerHeight); grade.uniforms.aspect.value = innerWidth / innerHeight; });
+addEventListener('resize', () => { composer.setSize(innerWidth, innerHeight); grade.uniforms.aspect.value = innerWidth / innerHeight; });
 
 // ombre: ogni mesh del mondo proietta e riceve
 scene.traverse(o => { if (o.isMesh) { o.castShadow = o !== ground && !o.userData.noShadow && !(o.material && o.material.isShaderMaterial); o.receiveShadow = !(o.material && o.material.isShaderMaterial); } });
