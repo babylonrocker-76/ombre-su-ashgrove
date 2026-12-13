@@ -38,7 +38,21 @@ docker run -d -p 8080:80 --name ombre-su-ashgrove ombre-su-ashgrove
 | G | lanciare un razzo |
 | M | mappa |
 | 1-4 | cambiare arma |
-| Invio | saltare l'intro |
+| Invio | saltare il prologo |
+| Invio / E | continuare nei pannelli della storia |
+
+## Storia
+
+Ashgrove, 14 novembre. Leo, 16 anni, esce dalla lezione di karate e aspetta il padre, l'agente Daniele Marchi, che ha promesso di passarlo a prendere alle 20:45. Non arriverà.
+
+- **Prologo con calma**: si parte dentro il dojo. Si recupera la borsa (stranamente pesante), si guardano la foto dell'esame di cintura e l'avviso del sensei, si esce a chiamare papà (segreteria) e ci si siede sulla panchina del solito appuntamento. Intanto arrivano i presagi: il cane che smette di abbaiare, il lampione che sfarfalla, il ronzio, una stella verde che scende. Il meteorite cade solo quando ci si siede (o dopo qualche minuto). **Invio** salta il prologo.
+- **Pannelli della storia**: i momenti chiave si aprono in un pannello che mette in pausa il gioco e mostra il testo un paragrafo alla volta. Si continua con **Invio**, **E** o il pulsante.
+- **Obiettivo sempre chiaro**: in alto a sinistra c'è l'obiettivo corrente, la bussola indica dove andare (prima la porta dell'edificio, poi il punto esatto). Nello zaino (**Tab**) il **Diario di Leo** riassume cosa ha scoperto, e **Documenti** conserva tutto ciò che ha letto. Gli indizi trovati in anticipo contano: l'obiettivo salta i passi già fatti.
+- **La traccia di papà**: stazione di polizia (registro di turno, la scrivania di papà con un cassetto a combinazione e il suo taccuino, l'armadietto dei reperti) → auto 3 al parco (biglietto, radio, berretto) → caserma dei pompieri (generatore, bende insanguinate, radio d'emergenza) → farmacia → casa del professor Halden in via dei Tigli, dietro la scuola (porta sfondata, telescopio, appunti).
+- **La lore**: il meteorite è un seme che "canta" sotto la soglia dell'udito. Chi lo ascolta troppo, o viene morso, è "chiamato": cammina verso il cratere e, quando tocca il seme, diventa un Sussurrante. I mostri erano gente di Ashgrove. Ma di giorno il seme dorme: chi resiste fino all'alba senza toccarlo torna sé stesso. Papà è stato morso.
+- **Il finale**: papà cammina verso il cratere. Pepe sente la sua voce e ti fa strada. Una volta trovato, papà ti segue, ma ogni tanto il Canto lo riprende e torna verso il parco: va richiamato con **E**. Va portato nella luce della caserma e tenuto lì fino all'alba. Alle 04:00 l'onda del cratere spegne il generatore: va riacceso in fretta.
+- **Più finali**: papà salvato, papà perso nel cratere, papà mai trovato, oppure la morte.
+- La notte dura di più (circa 16 minuti reali dalle 21:00 alle 06:00) per dare tempo di esplorare.
 
 ## Grafica e dinamiche
 
