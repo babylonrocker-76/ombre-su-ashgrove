@@ -1,0 +1,8 @@
+services:
+  ashgrove:
+    build: .
+    image: ombre-su-ashgrove:latest
+    container_name: ombre-su-ashgrove
+    ports:
+      - "8080:80"
+    restart: unless-stopped
