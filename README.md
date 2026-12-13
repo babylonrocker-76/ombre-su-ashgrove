@@ -42,7 +42,13 @@ docker run -d -p 8080:80 --name ombre-su-ashgrove ombre-su-ashgrove
 
 ## Grafica e dinamiche
 
-- Post-processing con bloom, grana da pellicola, vignettatura e aberrazione cromatica che cresce quando la sanità mentale cala.
+- **Materiali PBR** (colore, normal map, rugosità, occlusione) per asfalto bagnato con pozzanghere e crepe, marciapiedi in lastre, mattoni, assi di legno verniciate, tegole, pavimenti, terreno, corteccia e metallo arrugginito. Sono texture originali generate da `tools/gen_textures.py`.
+- **Illuminazione d'ambiente da HDRI notturna**: riflessi realistici su asfalto, vetri, carrozzerie e pelle viscida dei mostri.
+- **Ombre della luna** che seguono il giocatore, torcia con fascio realistico (anello della parabola) e alone nella pioggia.
+- **Nebbia volumetrica**: più densa al suolo e a chiazze, sfuma con l'altezza.
+- **Modelli nuovi**: case con tetto a capanna e rivestimento in legno, edifici pubblici con parapetto e zoccolo, finestre con cornici, montanti e davanzali, interni illuminati con tende, marciapiedi rialzati con cordolo, strisce pedonali, lampioni in ghisa con coni di luce, alberi con rami e chiome di foglie, erba alta, auto con carrozzeria smussata, vetri, ruote e fari.
+- Post-processing: antialiasing MSAA, occlusione ambientale GTAO (qualità alta), bloom, color grading cinematografico (ombre fredde, luci calde), grana da pellicola, vignettatura e aberrazione cromatica che cresce quando la sanità mentale cala.
+- **Qualità grafica** selezionabile nella schermata iniziale: Alta, Media, Bassa (per PC lenti). La scelta viene ricordata dal browser; si può forzare anche con `?q=bassa` nell'indirizzo.
 - Ombre dinamiche della torcia, pioggia, nebbia bassa, strade bagnate e finestre illuminate che si spengono col blackout.
 - Bussola in alto con il rombo ◆ verso l'obiettivo e la distanza. Un cerchio al centro mostra quanto rumore fai. Le icone **?** e **!** sopra i mostri indicano se ti stanno cercando o inseguendo.
 - Suggerimenti contestuali la prima volta che servono. Colpi con schizzi di icore, hit-marker, scossone e indicatore della direzione del danno.
@@ -54,8 +60,17 @@ docker run -d -p 8080:80 --name ombre-su-ashgrove ombre-su-ashgrove
 Dockerfile, nginx.conf, docker-compose.yml
 game/index.html            tutto il gioco (logica, grafica procedurale, audio sintetizzato)
 game/vendor/three.module.min.js   Three.js r160
-game/vendor/addons/               post-processing di Three.js (bloom, output)
+game/vendor/addons/               addon di Three.js r160 (post-processing, GTAO, EXRLoader, RoundedBox)
+game/assets/textures/             texture PBR procedurali originali
+game/assets/hdri/night.exr        HDRI notturna per l'illuminazione d'ambiente
+tools/gen_textures.py             rigenera le texture (Python 3, numpy, Pillow)
 ```
+
+## Crediti delle risorse
+
+- Texture e modelli: tutti originali, generati dal codice del gioco e da `tools/gen_textures.py`.
+- HDRI `night.exr`: "Dikhololo Night" di [Poly Haven](https://polyhaven.com), licenza CC0, nella versione ridotta del pacchetto npm `@pmndrs/assets` (CC0).
+- Three.js e i suoi addon: licenza MIT.
 
 ## Audio
 
