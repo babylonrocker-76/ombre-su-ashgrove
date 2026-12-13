@@ -71,6 +71,21 @@ input{font:600 22px Inter;letter-spacing:6px;width:180px;padding:8px 10px;backgr
 #dmgdir{position:absolute;left:50%;top:50%;width:260px;height:260px;border-radius:50%;border-top:6px solid rgba(255,40,40,.85);opacity:0;transition:opacity .4s;filter:blur(1px)}
 #start{background:radial-gradient(ellipse at 50% 40%,rgba(10,25,16,.35),rgba(2,3,5,.88) 75%)}
 @media (prefers-reduced-motion:reduce){#msg div,.bar i b{transition:none}}
+#story{background:radial-gradient(ellipse at 50% 45%,rgba(6,12,9,.55),rgba(1,2,3,.92) 75%);z-index:22}
+#story .panel{width:min(640px,92vw);background:linear-gradient(#0f1512,#0a0e0c);border-color:#3a5a44;padding:26px 30px 22px}
+#story .kick{font:12px Inter;letter-spacing:3px;text-transform:uppercase;color:var(--acc);opacity:.8;margin-bottom:6px}
+#story h2{margin:0 0 14px;color:#e8f3ea}
+#story .tx{font:19px/1.6 "IM Fell English",serif;color:#e6e2d3;white-space:pre-wrap;min-height:60px}
+#story .tx p{margin:0 0 12px;opacity:0;transform:translateY(4px);transition:opacity .9s,transform .9s}
+#story .tx p.on{opacity:1;transform:none}
+#story .row{justify-content:space-between;margin-top:14px}
+#story button:disabled{opacity:.35;cursor:default}
+#objT{display:block;font:11px Inter;letter-spacing:2px;text-transform:uppercase;color:var(--acc);opacity:.75;margin-bottom:2px}
+#obj.new{animation:objPulse 2.4s ease-out}
+@keyframes objPulse{0%{background:rgba(93,255,143,.35)}100%{background:rgba(0,0,0,.35)}}
+.jr{font-size:14px;color:#c9c5b8;margin:4px 0 4px 0;padding-left:12px;border-left:2px solid #2f4a37}
+.jr b{color:#e8f3ea}
+.jr.cur{border-left-color:var(--acc)}
 </style>
 </head>
 <body>
@@ -98,6 +113,7 @@ input{font:600 22px Inter;letter-spacing:6px;width:180px;padding:8px 10px;backgr
 <div id="start" class="ov">
   <h1>Ombre su Ashgrove</h1>
   <div class="sub">Una notte. Una città. Qualcosa è caduto dal cielo.</div>
+  <p style="max-width:560px;margin:-12px 0 22px;color:#c9c5b8;font-size:14px">Ashgrove, 14 novembre. Leo ha sedici anni e la lezione di karate è appena finita. Suo padre, agente di polizia, ha promesso di passarlo a prendere alle 20:45. Non arriverà.</p>
   <div class="keys">
     <div><b>W A S D</b> muoviti</div><div><b>Mouse</b> guarda</div>
     <div><b>Shift</b> corri (rumore)</div><div><b>C</b> accovacciati (silenzio)</div>
@@ -118,9 +134,10 @@ input{font:600 22px Inter;letter-spacing:6px;width:180px;padding:8px 10px;backgr
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Zaino</h2><span class="hint" id="cap"></span></div>
   <div id="slots"></div>
   <div id="woundList"></div>
-  <div class="row" style="margin-top:12px"><button id="craft" class="sec">Crea stecca (2 bende)</button><button id="docs" class="sec">Documenti</button><button id="invClose">Chiudi (Tab)</button></div>
+  <div class="row" style="margin-top:12px"><button id="craft" class="sec">Crea stecca (2 bende)</button><button id="docs" class="sec">Documenti</button><button id="journal" class="sec">Diario</button><button id="invClose">Chiudi (Tab)</button></div>
   <p class="hint">Clic su un oggetto per usarlo o equipaggiarlo.</p>
 </div></div>
+<div id="story" class="ov hide"><div class="panel"><div class="kick" id="stK"></div><h2 id="stH"></h2><div class="tx" id="stT"></div><div class="row"><span class="hint" id="stHint"></span><button id="stOk">Continua</button></div></div></div>
 <div id="end" class="ov hide"><h1 id="endT"></h1><p class="sub" id="endS"></p><button onclick="location.reload()">Gioca di nuovo</button></div>
 
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
@@ -363,7 +380,7 @@ building('guns', { x: 18, z: -75, w: 12, d: 10, door: 'n', name: 'ARMERIA HOLLOW
   .forEach(([x, z, w, d, c], i) => building('h' + i, { x, z, w, d, door: 's', col: c }));
 // porte chiuse sulle case
 const doorMat = pbr('wood', 1.4, { color: 0x6a4a36 });
-Object.keys(buildings).filter(k => k[0] === 'h').forEach(k => { const b = buildings[k]; box(b.door.x, 1.4, b.door.z, 2.6, 2.8, .3, doorMat); });
+Object.keys(buildings).filter(k => k[0] === 'h' && k !== 'h1').forEach(k => { const b = buildings[k]; box(b.door.x, 1.4, b.door.z, 2.6, 2.8, .3, doorMat); });
 
 // arredi interni
 const furn = pbr('wood', 1.5, { color: 0x9a8270 });
@@ -551,7 +568,7 @@ const WP = {
   pistol: { n: 'Pistola', dmg: 45, rng: 70, ammo: 'ammo9', cd: .32, noise: 45, gun: 1 },
   shotgun: { n: 'Fucile a pompa', dmg: 26, pel: 7, spr: .07, rng: 30, ammo: 'shells', cd: .95, noise: 60, gun: 1 },
 };
-const P = { pos: new THREE.Vector3(-5, 0, 30), yaw: -Math.PI / 2, pitch: 0, hp: 100, st: 100, san: 100, bat: 70, torchOn: false, power: false, crouch: false, slots: 8, inv: [], weapon: 'fists', cd: 0, docs: [], kills: 0, w: { cuts: 0, bleed: false, frac: false, inf: 0, pain: 0 }, bob: 0, noiseT: 0, hurtT: 0 };
+const P = { pos: new THREE.Vector3(-10.5, 0, 30), yaw: Math.PI / 2, pitch: 0, hp: 100, st: 100, san: 100, bat: 70, torchOn: false, power: false, crouch: false, slots: 8, inv: [], weapon: 'fists', cd: 0, docs: [], kills: 0, w: { cuts: 0, bleed: false, frac: false, inf: 0, pain: 0 }, bob: 0, noiseT: 0, hurtT: 0 };
 
 P.inv.push({ id: 'bandage', q: 1 });
 const itemMeshes = [];
@@ -616,10 +633,13 @@ const locker = addInteract(-62.5, -32, () => locker.open ? 'Armadietto 14 (vuoto
 const DIARY = "3 novembre. Le misure del telescopio non tornano. Un oggetto verde, in rotta verso di noi, che rallenta.\n\n9 novembre. I gatti del quartiere fissano il cielo. Tutti nella stessa direzione.\n\n12 novembre. Non è una roccia. È un seme. Ciò che dorme dentro ascolta: odiano il silenzio quanto la luce forte. Le creature nate dal suo sonno sono cieche, seguono i suoni.\n\nSe leggi questo: resta al buio solo se sei calmo. Il buio ti mangia la mente.";
 placeItem('food', 1, -44, -28, 1); placeItem('battery', 1, -40, -30);
 // polizia
-noteObj(26, -27, 1.05, 'Registro di turno', "20:47 — Segnalata luce verde in discesa sul parco Merrow.\n20:53 — Ag. Marchi in uscita verso il parco con l'auto 3.\n20:58 — Ag. Marchi via radio: \"...non è un aereo... c'è qualcosa che si muove...\"\n21:02 — Nessuna risposta dall'auto 3.", () => setObj(3));
+noteObj(26, -27, 1.05, 'Registro di turno', "REGISTRO DI TURNO — 14 NOVEMBRE\n\n20:12 — Telefonata del prof. Halden (via dei Tigli 9): \"qualcosa in discesa sul parco Merrow\". Terza chiamata questa settimana.\n20:25 — Ag. Marchi esce con l'auto 3 per un controllo al parco. Dice che dopo passa a prendere il figlio al dojo.\n20:41 — Ag. Marchi via radio: \"C'è una luce ferma sopra gli alberi. Non è un aereo.\"\n20:58 — Boato. Mancanza di corrente in tutta la città.\n21:02 — Auto 3 non risponde.\n21:06 — Auto 3 non risponde.\n21:09 — Auto 3 non", () => { if (!F.registro) { F.registro = 1; story('Stazione di polizia', "L'auto 3", "L'ultima riga del registro si interrompe a metà parola. La penna è ancora sul bancone, senza cappuccio.\n\nPapà è andato al parco Merrow alle 20:25. Proprio dove è caduta la luce verde. E dalle 21:02 non risponde più.\n\nLa sua scrivania è quella in fondo, sotto la finestra: c'è la vostra foto. Poi il parco, a nord-est.\n\nL'auto 3 è là, da qualche parte, vicino al punto dell'impatto."); } });
 placeItem('pistol', 1, 18, -30, 1.05); placeItem('ammo9', 18, 19, -29.6, 1.05); placeItem('bandage', 1, 28, -22);
 // auto del padre
-const dadNote = noteObj(39.6, 27.8, 1, 'Biglietto sul sedile', "Leo,\nse trovi questo vuol dire che sei venuto a cercarmi. Testardo come tua madre.\nNon avvicinarti al cratere. Quelle cose seguono i rumori.\nVai alla caserma dei pompieri: c'è un generatore, accendilo. Con la luce sarai al sicuro.\nResisti fino all'alba. Io ti troverò.\n— Papà", () => setObj(4));
+const dadNote = noteObj(39.6, 27.8, 1, 'Biglietto sul sedile', "Leo,\nse leggi questo sei venuto a cercarmi. Testardo come tua madre.\n\nSono arrivato troppo tardi per la signora Pruitt. O per quello che era diventata. Mi ha morso alla mano. Brucia, e da quando mi ha morso sento un ronzio che piano piano diventa una voce. Mi chiama verso il cratere.\n\nNON avvicinarti al cratere. Quelle cose sono cieche: seguono i rumori.\n\nVado alla caserma dei pompieri: c'è un generatore, e la luce le tiene lontane. Raggiungimi lì.\n— Papà", () => { if (!F.carNote) { F.carNote = 1; story('Parco Merrow', 'La calligrafia di papà', "Le lettere sono storte, come scritte con la mano sbagliata. Sul sedile c'è una macchia scura, ancora umida.\n\nPapà è vivo. È ferito, e qualcosa lo sta chiamando, ma un'ora fa era vivo e pensava a te.\n\nLa caserma dei pompieri è all'estremo sud della città, oltre il secondo incrocio. Un generatore. La luce.\n\nDietro di te, dal cratere, qualcosa respira."); } });
+addInteract(36.4, 26.2, "Ascolta la radio dell'auto 3", () => { staticBurst(2.5); sfx('whisper', { x: 38, z: 26 }); P.san = Math.max(0, P.san - 4); showNote("Radio dell'auto 3", "La radio è ancora accesa, sulla frequenza di servizio.\n\nTra la statica c'è un suono basso e regolare, come un coro che canta a bocca chiusa. Non ha parole, eppure ti sembra di capirlo.\n\nTi fa male ai denti. Spegni."); });
+{ const cap = new THREE.Group(); const cm = new THREE.MeshStandardMaterial({ color: 0x14182a, roughness: .8 }); const c1 = new THREE.Mesh(new THREE.CylinderGeometry(.13, .14, .09, 14), cm); c1.position.y = .05; cap.add(c1); const v = new THREE.Mesh(new THREE.BoxGeometry(.2, .015, .1), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: .3 })); v.position.set(0, .01, .15); cap.add(v); cap.position.set(41.2, 0, 23.4); cap.rotation.set(.3, 1.2, .2); scene.add(cap);
+  const capIt = addInteract(41.2, 23.4, 'Raccogli il berretto', () => { capIt.dead = true; showNote('Il berretto di papà', "Il berretto della divisa, nel fango, a qualche metro dall'auto.\n\nSulla fodera c'è ancora la scritta a pennarello che gli hai fatto a otto anni: «DEL MIO PAPÀ».\nLui non l'ha mai voluta cancellare.\n\nSulla visiera, tre gocce di sangue. E qualcosa di verde, che brilla appena."); cap.visible = false; }); }
 placeItem('flare', 1, 40.5, 25.5); placeItem('ammo9', 12, 36.4, 29);
 // pompieri
 placeItem('axe', 1, -30, -82, 1.9); placeItem('splint', 1, -26, -82, 1.9); placeItem('food', 1, -18, -84);
@@ -637,7 +657,7 @@ fireLights[0].position.set(-30, 5, -78); fireLights[1].position.set(-18, 5, -78)
     if (genOn) return; genSeq.push(n); lv.position.y = 1.0; sfx('clang');
     const want = ['blu', 'rosso', 'bianco'];
     if (genSeq.some((s, i) => s !== want[i])) { genSeq = []; addNoise(-29, -84, 40); msg("Un allarme stridulo! Le leve tornano su. Qualcosa ha sentito..."); sfx('alarm', { x: -29, z: -84 }); setTimeout(() => scene.children.forEach(o => { if (o.userData.lever) o.position.y = 1.3; }), 400); }
-    else if (genSeq.length === 3) { genOn = true; fireLights.forEach(l => l.intensity = 40); gunDoor.visible = false; gunDoor.userData.col.off = true; msg("Il generatore ruggisce. Luce! E la serratura elettrica dell'armeria si è sbloccata."); sfx('boom'); setObj(5); }
+    else if (genSeq.length === 3) { genOn = true; const again = F.genFail; F.gen = 1; F.genFail = 0; if (again) { fireLights.forEach(l => l.intensity = 40); msg('Il generatore riparte con un colpo di tosse. Luce!'); sfx('boom'); return; } fireLights.forEach(l => l.intensity = 40); gunDoor.visible = false; gunDoor.userData.col.off = true; msg("Il generatore ruggisce. Luce! E la serratura elettrica dell'armeria si è sbloccata."); sfx('boom'); setObj(5); }
   }, 1.4);
   lv.userData.lever = true;
 });
@@ -646,6 +666,59 @@ addInteract(buildings.guns.door.x, buildings.guns.door.z - 1, () => genOn ? '' :
 placeItem('shotgun', 1, 18, -78, 1.05); placeItem('shells', 8, 21, -78, 1.05); placeItem('knife', 1, 14, -78); placeItem('ammo9', 24, 22, -72);
 // esterno
 placeItem('flare', 1, -40, 10); placeItem('battery', 1, 30, -55); placeItem('bandage', 1, -60, -55); placeItem('food', 1, 60, 5); placeItem('hemo', 1, 8, -10);
+
+
+// ---------- luoghi della storia: dettagli da esaminare ----------
+// piccolo foglio/oggetto luminoso da esaminare (senza raccoglierlo)
+function paper(x, y, z, ry = 0, w = .32, h = .42, col = 0xe8e0c8, flat = false) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: .22, side: THREE.DoubleSide, roughness: .9 })); m.position.set(x, y, z); if (flat) m.rotation.x = -Math.PI / 2.3; else m.rotation.y = ry; scene.add(m); return m; }
+function examine(x, z, label, title, text, onRead, r = 2.2) { const it = addInteract(x, z, label, () => { if (!P.docs.find(d => d.t === title)) P.docs.push({ t: title, x: text }); showNote(title, text); sfx('pick'); if (onRead) onRead(); }, r); return it; }
+// dojo: luce calda accesa fino al blackout, la borsa di Leo, la bacheca
+const dojoLight = new THREE.PointLight(0xffd8a8, 14, 16, 1.4); dojoLight.position.set(-14, 3.6, 30); scene.add(dojoLight);
+const bagMesh = new THREE.Group(); { const bm = new THREE.MeshStandardMaterial({ color: 0x1c2a4a, roughness: .85 }); const b = new THREE.Mesh(new RoundedBoxGeometry(.75, .32, .34, 2, .1), bm); b.position.y = .17; bagMesh.add(b); const st = new THREE.Mesh(new THREE.TorusGeometry(.26, .02, 5, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x111111 })); st.position.y = .33; bagMesh.add(st); bagMesh.position.set(-19.6, 0, 27.2); bagMesh.rotation.y = .3; scene.add(bagMesh); }
+const bagIt = addInteract(-19.6, 27.2, 'Prendi la tua borsa da karate', () => { F.bag = 1; F.bagT = T; bagIt.dead = true; bagMesh.visible = false; sfx('pick'); msg('Pesa più del solito. Sarà il karategi bagnato... o forse no.'); refreshObj(); });
+const photoTex = canvasTex(256, 192, g => { g.fillStyle = '#d8ccb0'; g.fillRect(0, 0, 256, 192); g.fillStyle = '#4a5a6a'; g.fillRect(10, 10, 236, 150); g.fillStyle = '#e8e4dc'; g.beginPath(); g.ellipse(128, 120, 22, 40, 0, 0, 7); g.fill(); g.fillStyle = '#c89a78'; g.beginPath(); g.arc(128, 72, 14, 0, 7); g.fill(); g.fillStyle = '#1a2238'; g.beginPath(); g.ellipse(200, 118, 20, 42, 0, 0, 7); g.fill(); g.fillStyle = '#c89a78'; g.beginPath(); g.arc(200, 68, 13, 0, 7); g.fill(); g.fillStyle = '#2a4a2a'; g.fillRect(104, 112, 48, 6); g.fillStyle = '#3a2a20'; g.font = 'italic 16px Georgia'; g.fillText('cintura verde', 80, 182); });
+{ const ph = new THREE.Mesh(new THREE.PlaneGeometry(.9, .68), new THREE.MeshStandardMaterial({ map: photoTex, emissive: 0xffffff, emissiveMap: photoTex, emissiveIntensity: .12, roughness: .6 })); ph.position.set(-20.72, 1.7, 29.4); ph.rotation.y = Math.PI / 2; scene.add(ph); }
+examine(-19.6, 29.4, 'Guarda la foto in bacheca', 'Foto in bacheca', "L'esame di cintura verde, un anno fa.\nTu al centro, rosso in faccia. Il sensei Kiyomi che finge di non sorridere.\nIn fondo c'è papà, ancora in divisa: è venuto direttamente dal turno, e applaude più forte di tutti.\n\nSul retro, a penna: «Non mollare mai. — D.»");
+paper(-20.72, 1.6, 32.6, Math.PI / 2, .42, .58);
+examine(-19.6, 32.6, "Leggi l'avviso del sensei", 'Avviso del sensei', "AVVISO\nIl dojo resterà chiuso domani e dopodomani.\n\nDa giorni ho mal di testa e un ronzio nelle orecchie che non se ne va. Non sono l'unico: anche la signora Pruitt lo sentiva, prima di partire così all'improvviso. E il suo gatto passava le notti a fissare il cielo.\n\nRiposatevi. Respirate. Ci rivediamo lunedì.\n— Sensei Kiyomi");
+// la panchina del solito appuntamento
+const BENCH = { x: -5.4, z: 24.2 };
+place('painted_wooden_bench', null, BENCH.x, BENCH.z, Math.PI / 2, 1, false);
+addInteract(BENCH.x + .6, BENCH.z, () => phase === 'intro' && !F.sitting ? 'Siediti e aspetta papà' : '', () => { if (!F.bag) { msg('Prima prendi la tua borsa, è ancora dentro il dojo.'); return; } if (!F.call) doCall(() => sitDown()); else sitDown(); }, 2);
+// polizia: la scrivania di papà, il cassetto, i reperti
+{ const fr = new THREE.Mesh(new THREE.PlaneGeometry(.22, .17), new THREE.MeshStandardMaterial({ map: photoTex, emissive: 0xffffff, emissiveMap: photoTex, emissiveIntensity: .2 })); fr.position.set(17, 1.12, -30.5); fr.rotation.set(-.25, Math.PI * .1, 0); scene.add(fr); }
+examine(16.9, -29.6, 'Guarda la foto sulla scrivania di papà', 'Foto sulla scrivania', "La scrivania di papà: un caffè freddo, una pila di verbali, la tua foto.\n\nNella cornice ce n'è anche una più vecchia, infilata dietro: tu a sei anni, col karategi troppo grande, davanti a una torta con sei candeline. Sul bordo, la calligrafia della mamma: «Leo — 21.09».\n\nSul cassetto chiuso a chiave, un post-it: «Codice: il giorno delle candeline. Così non lo dimentico.»");
+const drawer = addInteract(19.4, -31.2, () => drawer.open ? 'Cassetto di papà (vuoto)' : 'Cassetto della scrivania di papà', () => { if (drawer.open) return; codePrompt('Cassetto della scrivania', 'Combinazione a 4 cifre', '2109', () => { drawer.open = true; addItem('ammo9', 12) || placeItem('ammo9', 12, 19, -32); addItem('battery', 1) || placeItem('battery', 1, 20, -32); P.docs.push({ t: 'Taccuino di papà', x: DADBOOK }); showNote('Taccuino di papà', DADBOOK); sfx('pick'); }); }, 1.8);
+const DADBOOK = "2 novembre — Denuncia della sig.ra Pruitt: un sasso verde caduto nel cortile, \"caldo come una stufa\". Repertato (n. 114).\n\n5 novembre — La Pruitt dice di sentire un ronzio la notte. Anche il postino, Gallo. Anche Holloway dell'armeria.\n\n8 novembre — Pruitt scomparsa. Porta aperta, ciabatte sul vialetto. Le impronte vanno verso il parco Merrow.\n\n10 novembre — Scomparso Gallo. Il commissario dice che è gente che se ne va. Non ci credo.\n\n12 novembre — Il prof. Halden giura che sta arrivando qualcosa di più grosso. Mi ha mostrato i suoi grafici. Gli ho detto che ci penso io.\n\n14 novembre — Stasera prendo Leo al dojo alle 20:45. Non fare tardi, Daniele. Non stavolta.";
+box(31.2, 1, -30, .6, 2, 3, metal);
+examine(30.2, -30, "Apri l'armadietto dei reperti", 'Reperto n. 114', "Una busta di plastica con l'etichetta «REPERTO 114 — frammento di roccia, cortile Pruitt».\n\nLa busta è vuota. È lacerata, ma dall'interno.\n\nSul fondo dell'armadietto c'è una scia di muco che brilla appena, e va verso la porta.", () => { if (!F.ev114) { F.ev114 = 1; P.san = Math.max(0, P.san - 5); sfx('whisper', { x: 30, z: -30 }); } });
+// caserma: le tracce di papà e la radio d'emergenza
+{ const bm = new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: .9 }), rm = new THREE.MeshStandardMaterial({ color: 0x5a0a0a, roughness: .6 }); for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .12, 8), i % 2 ? rm : bm); b.rotation.z = Math.PI / 2; b.position.set(-18.4 + i * .18, .06, -73.6 + rnd(-.15, .15)); b.rotation.y = rnd(0, 3); scene.add(b); } }
+paper(-17.7, .03, -73.9, 0, .32, .42, 0xe8e0c8, true);
+examine(-18, -73.8, 'Bende insanguinate e un biglietto', 'Biglietto di papà (caserma)', "Leo,\nho provato ad accendere il generatore ma ho sbagliato la sequenza, e l'allarme li ha richiamati tutti. Le mani non mi obbediscono più.\n\nLa voce adesso parla chiaro. Dice che al cratere non farà più male.\n\nNon la ascolto. Il dottor Ferri teneva dei sedativi in farmacia: forse zittiscono il canto. Vado lì.\n\nSe trovi questo, accendi tu il generatore. Lo schema è sul muro. Resta nella luce.\n— P.", () => { if (!F.fireNote) { F.fireNote = 1; story('Caserma dei pompieri', 'Troppo tardi, di poco', "Le bende sono ancora tiepide. Papà è stato qui da poco: forse mentre tu attraversavi la città.\n\n«Dice che al cratere non farà più male.» Rileggi quella frase tre volte.\n\nLa farmacia è sulla strada principale, prima dell'incrocio nord. Il dottor Ferri teneva la roba buona in una cassaforte."); } });
+box(-14.6, .5, -82, .6, 1, 1.4, furn, false); box(-14.6, 1.13, -82, .3, .26, .45, new THREE.MeshStandardMaterial({ color: 0x22262a, emissive: 0x30ff60, emissiveIntensity: .05, roughness: .5 }), false);
+examine(-15.6, -82, "Ascolta la radio d'emergenza", "Radio d'emergenza", "«...a tutte le unità della contea. Ashgrove non risponde. La statale 9 è interrotta da un crollo. Nessuno entri nella zona fino all'alba. Ripeto: nessuno entri...»\n\nNessuno verrà a prendervi. Non prima che faccia giorno.", () => staticBurst(1.5));
+// farmacia: il passaggio di papà
+paper(-10.6, 1.04, -11.5, 0, .3, .4, 0xe8e0c8, true);
+examine(-10.6, -11.2, 'Leggi il biglietto sul bancone', 'Biglietto di papà (farmacia)', "Leo,\nla cassaforte non si apre e io non ricordo più i numeri. Non ricordo più tante cose. Ho preso le pastiglie dallo scaffale: per un po' il canto si abbassa.\n\nHalden sapeva cos'era. Vado a casa sua, in via dei Tigli, a ovest dietro la scuola. Lui avrà una risposta.\n\nSe non mi trovi lì, non cercarmi al cratere. Promettimelo.\n\nTi voglio bene, campione.\n— Papà", () => { if (!F.pharmNote) { F.pharmNote = 1; story('Farmacia', 'Promettimelo', "«Non cercarmi al cratere. Promettimelo.»\n\nNon puoi promettere una cosa a qualcuno che non c'è.\n\nCasa Halden è a ovest, oltre la scuola. Il professore che chiamava la polizia tre volte a settimana, quello di cui tutti ridevano."); } });
+// scuola: la lavagna di Halden
+{ const bb = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.4), new THREE.MeshStandardMaterial({ map: canvasTex(512, 224, g => { g.fillStyle = '#1e2a22'; g.fillRect(0, 0, 512, 224); g.strokeStyle = 'rgba(230,230,220,.75)'; g.fillStyle = 'rgba(230,230,220,.8)'; g.font = '26px Georgia'; g.fillText('IL SUONO È MATERIA CHE VIBRA', 40, 60); g.font = '20px Georgia'; g.fillText('f = 1 / T', 60, 110); g.beginPath(); for (let x = 240; x < 480; x++) g.lineTo(x, 110 + Math.sin(x * .08) * 22); g.stroke(); g.fillStyle = 'rgba(255,120,120,.7)'; g.font = 'bold 24px Georgia'; g.fillText('NON ASCOLTATE', 150, 190); }), roughness: .9 })); bb.position.set(-64.75, 2, -22); bb.rotation.y = Math.PI / 2; scene.add(bb); }
+examine(-63.2, -22, 'Leggi la lavagna', "Lavagna dell'aula di scienze", "Gesso, con la calligrafia stretta del prof. Halden:\n\n«IL SUONO È MATERIA CHE VIBRA.\nOgni cosa viva ha una frequenza.\nSe qualcosa canta alla frequenza giusta, tutto ciò che ascolta... risponde.»\n\nSotto, scritto più grande, premendo così forte da spezzare il gesso: «NON ASCOLTATE».", null, 2.6);
+// armeria: Holloway
+paper(22.6, 1.04, -78, 0, .3, .4, 0xe8e0c8, true);
+examine(22.6, -77.2, 'Leggi il biglietto di Holloway', 'Biglietto di Holloway', "CHIUSO PER MALATTIA\n\nIl ronzio non mi fa dormire da una settimana. Stanotte mia moglie è uscita in vestaglia e non è più tornata.\n\nSe qualcuno la vede vicino al parco, NON riportatela a casa. Non era più lei.\n\n— R. Holloway");
+// casa del prof. Halden (via dei Tigli 9): porta sfondata, studio, telescopio, appunti
+const HB = buildings.h1; HB.mapName = 'HALDEN';
+{ const dr = box(HB.door.x - 1.2, 1.4, HB.door.z + .9, .12, 2.8, 2.4, doorMat, false); dr.rotation.y = .35; }
+sign('HALDEN', HB.x + 3.2, 2.4, HB.door.z + .25, 0, 1, 1.5, '#c9b88a', '#201a14');
+box(HB.x + 2, .45, HB.z - 2.8, 3, .9, 1.1, furn); box(HB.x - 4.4, 1.1, HB.z - 1, .5, 2.2, 4, furn); box(HB.x - 1.5, .3, HB.z - 3.2, 1.2, .6, .9, furn);
+{ const tg = new THREE.Group(); const tm = pbr('metal', 1, { color: 0x8a7a5a, env: 1.2 }); const tube = new THREE.Mesh(new THREE.CylinderGeometry(.09, .13, 1.6, 12), tm); tube.rotation.z = .9; tube.position.y = 1.5; tg.add(tube); for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, 1.4, 5), tm); const a = i * 2.1; l.position.set(Math.cos(a) * .25, .65, Math.sin(a) * .25); l.rotation.set(Math.sin(a) * .2, 0, -Math.cos(a) * .2); tg.add(l); } tg.position.set(HB.x + 3, 0, HB.z + 1.4); tg.rotation.y = -.6; scene.add(tg); }
+for (let i = 0; i < 9; i++) paper(HB.x + rnd(-3, 3), .045, HB.z + rnd(-3, 2), 0, .3, .4, 0xd8d0b8, true);
+{ const gl = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.4), new THREE.MeshStandardMaterial({ color: 0x050607, roughness: .2 })); gl.position.set(HB.x - HB.w / 2 + .18, 2.9, HB.z + .5); gl.rotation.y = Math.PI / 2; scene.add(gl); }
+const HALDEN = "14 novembre, 21:40.\n\nAvevo ragione, e avrei preferito sbagliarmi. Non è una roccia: è un seme. E i semi, questo, cantano.\n\nIl Canto è sotto la soglia dell'udito: lo senti nei denti, nelle ossa. Chi lo ascolta troppo a lungo, o chi viene morso da una delle creature, viene \"chiamato\": cammina verso il cratere e, quando tocca il seme, cambia. Pruitt. Gallo. La moglie di Holloway. I Sussurranti erano gente di Ashgrove.\n\nMa il seme dorme di giorno. All'alba il Canto si interrompe, e chi è stato chiamato ma NON ha raggiunto il cratere torna sé stesso. Ne sono quasi certo.\n\nLa luce forte lo confonde. Tenete i chiamati nella luce, lontani dal cratere. Fino all'alba.\n\nL'agente Marchi è passato da me mezz'ora fa. Gli ho detto tutto. Ha pianto, poi ha riso, poi ha detto che suo figlio è più testardo di lui.\n\nAdesso lo sento anch'io. È bellissimo.";
+examine(HB.x + 2, HB.z - 1.9, 'Leggi gli appunti sulla scrivania', 'Appunti del prof. Halden', HALDEN, () => { if (!F.haldenNote) { F.haldenNote = 1; story('Via dei Tigli 9', 'Il Canto', "La finestra dello studio è sfondata. Verso l'esterno.\n\nDel professore restano gli occhiali sul tappeto e una vestaglia appesa a un chiodo del davanzale.\n\nOra sai cosa sono i Sussurranti. Ora sai dove sta andando papà.\n\nE sai anche un'altra cosa: se resiste fino all'alba senza toccare il seme, può tornare. Ma qualcuno deve tenerlo lontano dal cratere.", () => { P.san = Math.max(0, P.san - 6); }); } });
+{ const bd = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .012, 6), new THREE.MeshStandardMaterial({ color: 0xc9a040, metalness: 1, roughness: .3, emissive: 0x403010, emissiveIntensity: .6 })); bd.position.set(HB.x - 1, .05, HB.z + 1); scene.add(bd); const bg = glow(0xffe0a0, .5); bg.material.opacity = .35; bg.position.set(HB.x - 1, .15, HB.z + 1); scene.add(bg); }
+examine(HB.x - 1, HB.z + 1, 'Raccogli il distintivo', 'Il distintivo di papà', "Il distintivo di papà, sul pavimento. La spilla è piegata, come se l'avesse strappato via lui stesso.\n\nDalla porta partono impronte di fango, e in mezzo al fango gocce di qualcosa di verde che brilla. Vanno verso est.\n\nVerso il parco.", () => { F.badge = 1; });
 
 // grate (solo Pepe le trova)
 const grateMat = new THREE.MeshStandardMaterial({ color: 0x18191b, metalness: .7, roughness: .5 });
@@ -758,8 +831,9 @@ function makeLarva(x, z) {
   const m = { kind: 'l', g, shell, tents, hp: 22, spd: 2.3, ph: rnd(0, 6), tgt: new THREE.Vector3(x, 0, z), t: 0, stun: 0, flash: 0, mats: [coreM], e0: 0x6dff9a };
   g.traverse(o => o.userData.mon = m); monsters.push(m); return m;
 }
+const REMNANTS = ['Il Sussurrante crolla. Al polso ha ancora un orologio che ticchetta.', 'Tra le costole della creatura, un brandello di stoffa: una divisa da postino.', 'Il Sussurrante cade. Al dito ha una fede nuziale.', 'La creatura si accascia. Dalla tasca di quello che era un cappotto scivola un mazzo di chiavi.', 'Crolla in un gorgoglio. Per un istante ti è sembrato che dicesse «grazie».'];
 function killMon(m, msgText = true) {
-  m.dead = true; scene.remove(m.g); if (!m.fake) { P.kills++; if (msgText && Math.random() < .4) msg(m.kind === 'w' ? 'Il Sussurrante crolla in un gorgoglio.' : 'La Larva si spegne come una lampadina.'); }
+  m.dead = true; scene.remove(m.g); if (!m.fake) { P.kills++; if (msgText && Math.random() < .5) msg(m.kind === 'w' ? (F.haldenNote && Math.random() < .7 ? REMNANTS[Math.floor(Math.random() * REMNANTS.length)] : 'Il Sussurrante crolla in un gorgoglio.') : 'La Larva si spegne come una lampadina.'); }
 }
 const noises = [];
 function addNoise(x, z, r) { noises.push({ x, z, r, t: 1.2 }); }
@@ -889,7 +963,7 @@ function updateAudio(dt) {
   if (hb > .15 && phase === 'play') { A.beatT -= dt; if (A.beatT <= 0) { A.beatT = 1.1 - hb * .55; heartbeat(.25 + hb * .45); } }
   A.windG.gain.setTargetAtTime(phase === 'intro' ? .025 : .06, t, 1); A.windF.frequency.setTargetAtTime(420 + Math.sin(t * .13) * 260 + Math.sin(t * .37) * 120, t, .5);
   A.cricketT -= dt; if (phase === 'intro' && A.cricketT <= 0) { A.cricketT = rnd(.25, .8); cricket(); }
-  A.dogT -= dt; if (phase === 'intro' && A.dogT <= 0) { A.dogT = rnd(8, 15); dogBark(); }
+  A.dogT -= dt; if (phase === 'intro' && !F.omenDog && A.dogT <= 0) { A.dogT = rnd(8, 15); dogBark(); }
   A.rumbleT -= dt; if (phase === 'play' && A.rumbleT <= 0) { A.rumbleT = rnd(25, 50); env(filt(noiseSrc(2), 'lowpass', 110), .6, 1.4, 3.5, sfxBus, true); }
   A.genG.gain.setTargetAtTime(genOn ? .14 : 0, t, 1);
   A.crG.gain.setTargetAtTime(crater.visible ? .4 : 0, t, 1);
@@ -899,13 +973,62 @@ function updateAudio(dt) {
 
 // ---------- UI ----------
 const msgBox = $('msg');
-function msg(t, d = 4) { const e = document.createElement('div'); e.textContent = t; msgBox.appendChild(e); while (msgBox.children.length > 3) msgBox.firstChild.remove(); setTimeout(() => { e.style.opacity = 0; setTimeout(() => e.remove(), 700); }, d * 1000); }
-const OBJ = ['', "Aspetta papà davanti al dojo.", "Sopravvivi fino all'alba. Papà era di turno: cerca indizi alla stazione di polizia.", "Papà è andato al parco del meteorite con l'auto 3. Trovala.", "Raggiungi la caserma dei pompieri e riattiva il generatore. Resisti fino all'alba.", "Il generatore è acceso: la caserma è un rifugio sicuro e l'armeria è aperta. Resisti fino all'alba."];
-let objN = 1;
-function setObj(n) { if (n <= objN) return; objN = n; $('obj').textContent = OBJ[n]; msg('Nuovo obiettivo', 3); }
+function msg(t, d) { d = d || clamp(t.length / 13, 4, 9); const e = document.createElement('div'); e.textContent = t; msgBox.appendChild(e); while (msgBox.children.length > 3) msgBox.firstChild.remove(); setTimeout(() => { e.style.opacity = 0; setTimeout(() => e.remove(), 700); }, d * 1000); }
+// ---------- storia: obiettivi, diario, pannelli narrativi ----------
+// F = cosa Leo ha scoperto/fatto. L'obiettivo corrente è il primo passo non ancora completato:
+// così gli indizi trovati in anticipo non rompono la sequenza.
+const F = {};
+const STEPS = [
+  { id: 'bag', t: 'Recupera la tua borsa da karate nello spogliatoio, in fondo al dojo.', done: () => F.bag, j: 'Lezione finita. Ho recuperato la borsa: pesava più del solito.' },
+  { id: 'call', t: 'Esci dal dojo e chiama papà.', done: () => F.call, j: 'Ho chiamato papà. Segreteria. Non gli succede mai.' },
+  { id: 'wait', t: 'Aspetta papà sulla panchina davanti al dojo.', done: () => phase !== 'intro', j: "Ho aspettato sulla panchina. Poi il cielo si è acceso di verde." },
+  { id: 'police', t: "Blackout. Papà era di turno: alla stazione di polizia sapranno dov'è andato.", done: () => F.registro, j: "Il registro di turno: papà è andato al parco Merrow con l'auto 3. Proprio dove è caduta la luce verde." },
+  { id: 'car', t: "Papà è andato al parco Merrow con l'auto 3. Trova l'auto: è vicino al punto d'impatto.", done: () => F.carNote, j: "Nell'auto 3 c'era un biglietto: papà è stato morso. Sente un ronzio che diventa una voce." },
+  { id: 'gen', t: 'Papà voleva rifugiarsi nella caserma dei pompieri. Raggiungila e riattiva il generatore: la luce tiene lontane le creature.', done: () => F.gen, j: 'Il generatore della caserma funziona. Qui dentro, nella luce, quelle cose non entrano.' },
+  { id: 'fire', t: 'Papà è passato dalla caserma. Cerca quello che ha lasciato.', done: () => F.fireNote, j: 'In caserma: bende sporche di sangue e un biglietto. Papà è andato in farmacia a cercare dei sedativi per zittire il "canto".' },
+  { id: 'pharm', t: 'Papà cercava sedativi per zittire il canto. Seguilo fino alla farmacia.', done: () => F.pharmNote, j: 'In farmacia papà ha preso dei sedativi dallo scaffale. Poi è andato dal professor Halden.' },
+  { id: 'halden', t: 'Papà voleva risposte dal professor Halden. La sua casa è a ovest, dietro la scuola.', done: () => F.haldenNote, j: "Casa Halden. Il seme \"canta\", e chi lo ascolta diventa uno di loro. Ma chi resiste fino all'alba, nella luce, può tornare sé stesso." },
+  { id: 'find', t: 'Il canto ha preso papà: sta camminando verso il cratere. Raggiungilo prima che lo tocchi.', done: () => F.dadFound, j: "Ho trovato papà al parco. Mi ha riconosciuto. Per ora." },
+  { id: 'escort', t: 'Riporta papà nella luce della caserma. Se si ferma e si volta verso il cratere, chiamalo [E].', done: () => F.dadSafe, j: 'Papà è nella caserma, nella luce. Trema, ma è lui.' },
+  { id: 'dawn', t: "Papà è al sicuro nella luce. Tieni acceso il generatore e resisti fino all'alba.", done: () => false },
+];
+const LOST = { id: 'lost', t: "Papà ha raggiunto il cratere. Non puoi più fare niente per lui. Sopravvivi fino all'alba." };
+const GENFAIL = { id: 'genfail', t: 'Il generatore si è spento! Riaccendilo (stessa sequenza delle leve) prima che il canto riprenda papà.' };
+let objStep = null;
+function curStep() { if (F.dadLost) return LOST; if (F.genFail && F.dadFound) return GENFAIL; return STEPS.find(s => !s.done()); }
+function refreshObj(quiet) {
+  const s = curStep(); if (s === objStep) return;
+  if (objStep && objStep.j && objStep.done && objStep.done()) addJournal(objStep.j);
+  objStep = s; const o = $('obj'); o.innerHTML = '<span id="objT">Obiettivo</span>'; o.appendChild(document.createTextNode(s.t));
+  if (!quiet) { o.classList.remove('new'); void o.offsetWidth; o.classList.add('new'); sfx('pick'); }
+}
+const journal = [];
+function addJournal(t) { if (!journal.includes(t)) journal.push(t); }
+// pannelli narrativi: mettono in pausa il gioco, il testo appare un paragrafo alla volta
+const storyQ = []; let storyOn = false, storyReady = false;
+function story(kick, title, text, after) { storyQ.push({ kick, title, text, after }); if (!uiOpen) nextStory(); }
+function nextStory() {
+  const s = storyQ.shift(); if (!s) return false;
+  storyOn = true; storyReady = false; uiOpen = true; document.exitPointerLock?.();
+  $('stK').textContent = s.kick || ''; $('stH').textContent = s.title; const tx = $('stT'); tx.innerHTML = '';
+  const ps = s.text.split('\n\n').map(t => { const p = document.createElement('p'); p.textContent = t; tx.appendChild(p); return p; });
+  const btn = $('stOk'); btn.disabled = true; btn.textContent = storyQ.length ? 'Continua' : 'Continua'; $('stHint').textContent = '';
+  $('story').classList.remove('hide'); $('story')._s = s;
+  ps.forEach((p, i) => setTimeout(() => p.classList.add('on'), 250 + i * 900));
+  clearTimeout(btn._t); btn._t = setTimeout(() => { storyReady = true; btn.disabled = false; btn.focus(); $('stHint').textContent = 'Invio / E per continuare'; }, 900 + ps.length * 900);
+  return true;
+}
+function closeStory() {
+  if (performance.now() - (closeStory.t || 0) < 350) return; closeStory.t = performance.now();
+  if (!storyReady) { $('stT').querySelectorAll('p').forEach(p => p.classList.add('on')); clearTimeout($('stOk')._t); storyReady = true; $('stOk').disabled = false; $('stHint').textContent = 'Invio / E per continuare'; return; }
+  const s = $('story')._s; $('story').classList.add('hide'); storyOn = false;
+  if (s && s.after) s.after();
+  if (!nextStory()) { uiOpen = false; lock(); }
+}
+$('stOk').onclick = closeStory;
 let uiOpen = false;
 function openUI(id) { uiOpen = true; $(id).classList.remove('hide'); document.exitPointerLock?.(); }
-function closeUI(id) { $(id).classList.add('hide'); uiOpen = false; lock(); }
+function closeUI(id) { $(id).classList.add('hide'); if (nextStory()) return; uiOpen = false; lock(); }
 function showNote(title, text) {
   const d = $('dlgIn'); d.innerHTML = '<h2></h2><div class="note"></div><button id="dOk">Chiudi</button>';
   d.querySelector('h2').textContent = title; d.querySelector('.note').textContent = text;
@@ -935,6 +1058,7 @@ function renderInv() {
 }
 $('craft').onclick = () => { if (countOf('bandage') < 2) { msg('Servono 2 bende.'); return; } if (P.inv.length >= P.slots && !P.inv.find(s => s.id === 'splint')) { msg('Zaino pieno.'); return; } take('bandage', 2); addItem('splint', 1); msg('Hai creato una stecca.'); renderInv(); };
 $('docs').onclick = () => { const d = $('dlgIn'); $('inv').classList.add('hide'); d.innerHTML = '<h2>Documenti</h2>' + (P.docs.length ? '' : '<p>Nessun documento.</p>') + '<div id="dl"></div><button id="dOk">Chiudi</button>'; P.docs.forEach(x => { const n = document.createElement('div'); n.className = 'note'; n.textContent = x.t + '\n\n' + x.x; $('dl').appendChild(n); }); openUI('dlg'); $('dOk').onclick = () => closeUI('dlg'); };
+$('journal').onclick = () => { const d = $('dlgIn'); $('inv').classList.add('hide'); const cs = curStep(); d.innerHTML = '<h2>Diario di Leo</h2><div id="jl"></div><button id="dOk">Chiudi</button>'; const jl = $('jl'); const add = (t, c) => { const n = document.createElement('div'); n.className = 'jr' + (c ? ' cur' : ''); n.textContent = t; jl.appendChild(n); }; if (!journal.length) add('Ancora niente da scrivere.'); journal.forEach(t => add(t)); if (cs) add('Adesso: ' + cs.t, true); openUI('dlg'); $('dOk').onclick = () => closeUI('dlg'); };
 $('invClose').onclick = () => closeUI('inv');
 function toggleInv() { if ($('inv').classList.contains('hide')) { if (uiOpen) return; renderInv(); openUI('inv'); } else closeUI('inv'); }
 
@@ -954,6 +1078,8 @@ addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (e.code === 'Tab') e.preventDefault();
   if (!started || dead) return;
+  if (storyOn) { if (/^(Enter|KeyE|Space|NumpadEnter)$/.test(e.code) && !e.repeat) { e.preventDefault(); closeStory(); } return; }
+  if (uiOpen && e.code === 'KeyE' && $('dOk') && !$('dlg').classList.contains('hide')) { $('dOk').click(); return; }
   if (e.code === 'Tab' || e.code === 'KeyI') { toggleInv(); return; }
   if (uiOpen) return;
   K[e.code] = true;
@@ -1027,21 +1153,35 @@ function hurtPlayer(dmg, kind, src) {
 }
 
 // ---------- intro / fasi ----------
-let phase = 'intro', T = 0, skipIntro = false, gameMin = 20 * 60 + 40, introStep = 0, mFall = null;
+let phase = 'intro', T = 0, skipIntro = false, gameMin = 20 * 60 + 40, mFall = null, leashT = 0;
+// prologo: Leo può girare per il dojo e la strada davanti finché non si siede ad aspettare
+const DOJO = { x: -6, z: 29 };
 function introUpdate(dt) {
-  T += dt; gameMin = 1240 + Math.min(12, T * .66);
-  const steps = [
-    [1, () => msg("Fine della lezione di karate. Papà aveva detto: \"Alle 20:45 sono lì.\"", 5)],
-    [7, () => msg('Lo chiami. Squilla... squilla... nessuna risposta.', 5)],
-    [12.5, () => msg('Il telefono è al 9%. Fa freddo. Dove sei, papà?', 4)],
-    [17, () => startMeteor()],
-  ];
-  if (skipIntro && introStep < 3) { introStep = 3; T = 17; }
-  while (introStep < steps.length && T >= steps[introStep][0]) steps[introStep++][1]();
+  T += dt; if (!F.sitting) gameMin = Math.min(1256, gameMin + dt / 15);
+  if (skipIntro && !F.sitting) { F.bag = F.call = true; if (bagMesh) bagMesh.visible = false; sitDown(true); return; }
+  if (T > 30 && !F.omenDog) { F.omenDog = 1; msg('Un cane abbaia in lontananza... poi smette di colpo, a metà di un latrato.'); }
+  if (F.bag && !F.omenBag && T > F.bagT + 7) { F.omenBag = 1; sfx('meow', { x: P.pos.x + .3, z: P.pos.z + .3 }); msg('Dalla borsa arriva un suono sottile. Un miagolio? No... sarà la cerniera.'); }
+  if (F.bag && !F.call && P.pos.x > -6.4) doCall();
+  if (F.call && !F.omenLamp && T > F.callT + 14) { F.omenLamp = 1; [0, 90, 200, 330, 520].forEach((d, i) => setTimeout(() => { const on = i % 2 === 1 || i === 4; lampOn.emissiveIntensity = on ? 2 : .2; streetLights.forEach(l => l.intensity = on ? 30 : 4); }, d)); staticBurst(.6); msg('Il lampione sfarfalla. Per un attimo senti un ronzio basso, dentro i denti.'); }
+  if (F.call && !F.omenSky && T > F.callT + 32) { F.omenSky = 1; msg('Sopra il parco, a est, una stella verde non sta ferma. Sembra... scendere.'); }
+  // non allontanarsi troppo: papà deve trovarlo davanti al dojo
+  const dx = P.pos.x - DOJO.x, dz = P.pos.z - DOJO.z, d = Math.hypot(dx, dz); leashT -= dt;
+  if (d > 30) { P.pos.x = DOJO.x + dx / d * 30; P.pos.z = DOJO.z + dz / d * 30; if (leashT <= 0) { leashT = 8; msg('Papà ha detto di aspettarlo davanti al dojo. Se arriva e non ti trova, si preoccupa.'); } }
+  if (T > 480 && !F.sitting) { F.bag = F.call = true; if (bagMesh) bagMesh.visible = false; sitDown(); }
+}
+function doCall(then) {
+  F.call = true; F.callT = T; ring();
+  setTimeout(() => story('20:46', 'Segreteria', "Squilla. Squilla. Squilla.\n\n«Risponde la segreteria dell'agente Daniele Marchi. Lasciate un messaggio dopo il segnale.»\n\nPapà risponde sempre. Anche in servizio, anche quando è arrabbiato con te. Anche quando non dovrebbe.\n\nIl telefono è al 9%. Meglio non sprecarlo. La panchina davanti al dojo è il vostro solito punto d'incontro: aspettalo lì.", then), 3700);
+}
+function sitDown(skip) {
+  if (F.sitting) return; F.sitting = true;
+  const go = () => { P.pos.set(BENCH.x + .9, 0, BENCH.z); P.yaw = Math.atan2(-(CR.x - P.pos.x), -(CR.z - P.pos.z)); P.pitch = .12; P.crouch = true; gameMin = 1258; };
+  if (skip) { go(); startMeteor(); return; }
+  fadeTo(() => { go(); story('20:50 · 20:54 · 20:58', 'Attesa', "Ti siedi sulla panchina bagnata. Le auto non passano. Le finestre delle case sono gialle e calde, e dentro qualcuno guarda la televisione come se fosse una sera qualunque.\n\n20:50. Riprovi a chiamare. Niente.\n\n20:54. La borsa sulle tue ginocchia si muove. Proprio si muove. La fissi, e lei sta ferma.\n\n20:58. Il ronzio torna, più forte. I grilli tacciono tutti insieme.\n\nAlzi gli occhi verso il parco.", () => { P.crouch = false; startMeteor(); }); });
 }
 function startMeteor() {
   phase = 'meteor'; T = 0; meteor.visible = true; mFall = { from: new THREE.Vector3(CR.x - 140, 160, CR.z - 120), to: new THREE.Vector3(CR.x, .6, CR.z) };
-  msg('Una luce verde squarcia il cielo...', 3); sfx('fall');
+  msg('Una luce verde squarcia il cielo...', 3); sfx('fall'); F.bag = F.call = true;
 }
 function meteorUpdate(dt) {
   T += dt; const k = Math.min(1, T / 2.6);
@@ -1055,19 +1195,79 @@ function meteorUpdate(dt) {
   if (T > 4.5 && !mFall.cat) { mFall.cat = true; releaseCat(); }
   if (T > 10) {
     phase = 'play'; T = 0; gameMin = 21 * 60;
-    msg('La borsa trema. Le radio delle auto gracchiano sussurri in una lingua che non conosci...', 6);
-    setTimeout(() => hint('torch', 'Premi <b>F</b> per la torcia del telefono. Ti fa vedere, ma <b>attira le Larve di Luce</b>. Segui il rombo ◆ sulla bussola in alto.', 10), 2500);
-    objN = 1; setObj(2);
     for (let i = 0; i < 5; i++) { const a = rnd(0, 6.28), r = rnd(6, 16); makeWhisperer(CR.x + Math.cos(a) * r, CR.z + Math.sin(a) * r); }
     makeLarva(CR.x + 4, CR.z - 3); makeLarva(CR.x - 5, CR.z + 2);
     makeWhisperer(-30, -10); makeWhisperer(20, -45);
+    dojoLight.intensity = 0;
+    story('21:00', 'Blackout', "Un lampo verde. Poi il boato, che ti arriva nello stomaco prima che nelle orecchie.\n\nQuando riapri gli occhi Ashgrove è al buio. Lampioni, insegne, semafori: tutto spento. Nelle case trema qua e là la luce di qualche candela. Sopra il parco Merrow sale una colonna di luce verde, e il vento porta un suono che non è vento.\n\nDalla borsa è saltato fuori Pepe, il tuo gatto: si era nascosto lì dentro per tutta la lezione. Fissa il parco con le orecchie schiacciate e il pelo dritto.\n\nPapà è di turno stanotte. Se qualcuno sa dov'è, è alla stazione di polizia, a sud lungo la strada principale.", () => {
+      refreshObj();
+      setTimeout(() => hint('torch', 'Premi <b>F</b> per la torcia del telefono. Ti fa vedere, ma <b>attira le Larve di Luce</b>. Segui il rombo ◆ sulla bussola in alto. <b>Tab</b> apre zaino, documenti e diario.', 11), 1500);
+    });
   }
 }
 function releaseCat() {
   cat.out = true; cat.g.visible = true; const f = new THREE.Vector3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
   cat.g.position.set(P.pos.x + f.x * 1.2, 0, P.pos.z + f.z * 1.2); sfx('meow', cat.g.position);
-  msg('Qualcosa salta fuori dalla borsa da karate... Pepe! Il tuo gatto si era nascosto lì dentro!', 6);
-  setTimeout(() => msg('Pepe sente cose che tu non senti. Tienilo vicino. (V per accarezzarlo)', 6), 3500);
+  msg('Qualcosa salta fuori dalla borsa da karate... Pepe!', 4);
+  setTimeout(() => hint('cat', '<b>Pepe</b> sente cose che tu non senti: soffia quando un mostro è vicino e trova passaggi nelle fogne. Accarezzalo con <b>V</b> per calmarti.', 9), 16000);
+}
+
+// ---------- papà: chiamato dal Canto ----------
+// compare quando Leo ha seguito tutte le tracce; cammina verso il cratere. Trovato, ti segue fino alla luce della caserma,
+// ma ogni tanto il Canto lo riprende e torna verso il parco: va richiamato con E.
+let dad = null;
+function makeDad() {
+  const g = new THREE.Group(); const uni = new THREE.MeshStandardMaterial({ color: 0x1a2236, roughness: .85 }), skin = new THREE.MeshStandardMaterial({ color: 0xb58a6e, roughness: .7 }), dark = new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: .5 });
+  const cap = (r, l, m, x, y, z) => { const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 10), m); c.position.set(x, y, z); return c; };
+  const legs = []; for (const sx of [-1, 1]) { const h = new THREE.Group(); h.position.set(sx * .11, .95, 0); h.add(cap(.08, .72, uni, 0, -.45, 0)); const sh = cap(.06, .08, dark, 0, -.9, .05); h.add(sh); g.add(h); legs.push(h); }
+  const torso = cap(.2, .45, uni, 0, 1.3, 0); torso.scale.z = .7; g.add(torso);
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(.205, .205, .07, 14), dark); belt.position.y = 1; belt.scale.z = .72; g.add(belt);
+  const arms = []; for (const sx of [-1, 1]) { const a = new THREE.Group(); a.position.set(sx * .27, 1.55, 0); a.add(cap(.06, .52, uni, 0, -.33, 0)); const hd = cap(.05, .05, sx > 0 ? new THREE.MeshStandardMaterial({ color: 0xe8e2d4, emissive: 0x30ff70, emissiveIntensity: .35 }) : skin, 0, -.68, 0); a.add(hd); g.add(a); arms.push(a); }
+  const head = new THREE.Group(); head.position.y = 1.78; g.add(head); head.add(new THREE.Mesh(new THREE.SphereGeometry(.12, 16, 12), skin));
+  const hat = new THREE.Mesh(new THREE.CylinderGeometry(.125, .13, .06, 14), dark); hat.position.y = .1; head.add(hat);
+  const gl = glow(0x5dff8f, .5); gl.material.opacity = .5; gl.position.set(.27, .87, 0); g.add(gl);
+  shadowize(g); scene.add(g); return { g, legs, arms, head, state: 'walk', t: 0, trT: 30, ph: 0 };
+}
+function spawnDad() {
+  dad = makeDad(); dad.g.position.set(24, 0, 17); dad.it = addInteract(24, 17, () => {
+    if (!dad) return ''; const s = dad.state; return s === 'walk' || s === 'kneel' ? 'Papà!' : s === 'trance' ? 'Chiama papà' : '';
+  }, () => {
+    if (!F.dadFound) { F.dadFound = 1; dad.state = 'follow'; dad.trT = rnd(30, 45); refreshObj(); story('Parco Merrow', 'Papà', "Papà è in ginocchio sull'erba bruciata, a pochi passi dal bordo del cratere. Ha la mano destra fasciata, nera di sangue e di qualcosa di verde che pulsa piano.\n\n«Leo...» Ha la voce di chi parla nel sonno. «Ti avevo detto... di non venire.»\n\n«E io non ti ho dato retta. Come la mamma.»\n\nPer un attimo ride, e torna lui. Poi gli occhi gli scivolano di nuovo verso il cratere, e il canto si alza anche dentro la tua testa.\n\nI Sussurranti non lo attaccano. Lo annusano, come si annusa uno di famiglia.\n\nDevi portarlo nella luce della caserma e tenerlo lì fino all'alba."); }
+    else if (dad.state === 'trance') { dad.state = 'follow'; dad.trT = rnd(28, 45); P.san = Math.max(0, P.san - 3); msg(['«Papà! Guardami!» Si scuote. «...Leo. Sì. Andiamo.»', '«Papà, sono io!» Ti fissa per un lungo secondo. «Scusa, campione. Andiamo.»', '«Non ascoltarla!» Stringe la tua mano. È gelata. «Ci provo. Ci provo.»'][Math.floor(Math.random() * 3)]); }
+  }, 2.6);
+  msg('Lontano, verso il parco, qualcuno cammina tra la nebbia. Un passo lento, regolare. Pepe drizza le orecchie.');
+}
+function loseDad() {
+  if (F.dadLost) return; F.dadLost = 1; dad.state = 'lost'; sfx('stinger'); P.san = Math.max(0, P.san - 25);
+  story('Parco Merrow', 'Il cratere', "Papà scende nel cratere senza voltarsi, come si entra in acqua d'estate.\n\nLa luce verde lo avvolge. Per un istante il canto ha la sua voce, quella che usava per svegliarti la domenica.\n\nPoi niente.\n\nPepe ti si stringe alle caviglie. Devi andartene da qui. Devi arrivare all'alba, adesso per tutti e due.", () => refreshObj());
+}
+function updateDad(dt) {
+  if (!dad) { if (phase === 'play' && curStep() && curStep().id === 'find') spawnDad(); return; }
+  const g = dad.g, p = g.position; dad.it.x = p.x; dad.it.z = p.z; dad.ph += dt;
+  const dC = Math.hypot(p.x - CR.x, p.z - CR.z), dP = Math.hypot(P.pos.x - p.x, P.pos.z - p.z);
+  let tx = null, tz = null, spd = 0;
+  if (dad.state === 'walk') { tx = CR.x; tz = CR.z; spd = .55; if (dC < 9) { dad.state = 'kneel'; dad.t = 100; msg("Papà si inginocchia al bordo del cratere. Fa' presto."); } }
+  else if (dad.state === 'kneel') { dad.t -= dt; if (dad.t <= 0) { dad.state = 'trance'; dad.t = 0; } }
+  else if (dad.state === 'follow') {
+    const bx = P.pos.x + Math.sin(P.yaw) * 1.8, bz = P.pos.z + Math.cos(P.yaw) * 1.8; const d = Math.hypot(bx - p.x, bz - p.z);
+    if (d > 1.2) { tx = bx; tz = bz; spd = Math.min(4.2, d * 1.4); }
+    if (inFireStation(p.x, p.z) && inFireStation(P.pos.x, P.pos.z)) { dad.state = 'safe'; if (!F.dadSafe) { F.dadSafe = 1; refreshObj(); story('Caserma dei pompieri', 'Nella luce', "Papà si lascia cadere su una panca, sotto i neon. Trema come se avesse la febbre, ma ti guarda e ti riconosce.\n\n«Halden diceva... all'alba» mormora. «Se arrivo all'alba.»\n\n«Ci arrivi. Ci arriviamo.»\n\nPepe gli salta in grembo e comincia a fare le fusa. Fuori, il cratere pulsa. Non lasciare che le luci si spengano."); } }
+    dad.trT -= dt; if (dad.trT <= 0 && dC > 20 && !inFireStation(p.x, p.z)) { dad.state = 'trance'; msg('Papà si ferma. Si volta verso il parco, la testa piegata come se ascoltasse. Chiamalo! [E]'); sfx('whisper', p); }
+    if (dP > 45 && Math.random() < dt * .3) msg('Papà è rimasto indietro. Non lasciarlo solo.');
+  }
+  else if (dad.state === 'trance') { tx = CR.x; tz = CR.z; spd = 1.15; if (dC < 3.5) loseDad(); }
+  else if (dad.state === 'safe') { if (!genOn) { dad.state = 'trance'; msg('Le luci si spengono. Papà si alza di scatto e cammina verso la porta. Fermalo! [E]'); } }
+  else if (dad.state === 'lost') { tx = CR.x; tz = CR.z; spd = 1.2; if (dC < 1.2) { scene.remove(g); dad.it.dead = true; dad.gone = true; } }
+  if (dad.gone) return;
+  let moving = false;
+  if (tx !== null && spd > 0) { const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz); if (d > .3) { const st = Math.min(spd * dt, d); p.x += dx / d * st; p.z += dz / d * st; g.rotation.y = Math.atan2(dx, dz); moving = true; } }
+  if (dad.state !== 'lost' && dad.state !== 'walk' && dad.state !== 'trance') collide(p, .3); else if (dC > 7) collide(p, .3);
+  if (!moving && dad.state !== 'kneel') g.rotation.y = Math.atan2(P.pos.x - p.x, P.pos.z - p.z);
+  const sw = moving ? Math.sin(dad.ph * 6 * Math.min(1, spd / 2 + .4)) * .5 : 0;
+  dad.legs[0].rotation.x = sw; dad.legs[1].rotation.x = -sw; dad.arms[0].rotation.x = -sw * .6; dad.arms[1].rotation.x = sw * .6;
+  const kneel = dad.state === 'kneel' || dad.state === 'safe'; p.y += ((kneel ? -.45 : 0) - p.y) * Math.min(1, dt * 4);
+  if (kneel) { dad.legs.forEach(l => l.rotation.x = -1.2); }
+  dad.head.rotation.x = dad.state === 'trance' || dad.state === 'walk' ? .35 + Math.sin(dad.ph * 1.3) * .08 : 0; dad.head.rotation.z = dad.state === 'trance' ? Math.sin(dad.ph * 2.1) * .25 : 0;
 }
 
 // ---------- update ----------
@@ -1138,6 +1338,10 @@ function updateCat(dt) {
       if (cat.meowT <= 0) { cat.meowT = 4; sfx('meow', cat.g.position); if (!goal.hinted) { goal.hinted = true; msg('Pepe miagola e gratta una grata a terra... è allentata!'); } }
       if (Math.hypot(P.pos.x - goal.x, P.pos.z - goal.z) < 2.2) { goal.found = true; msg('La grata si muove: un passaggio nelle fogne. [E] per entrare.'); }
     }
+  } else if (dad && !F.dadFound && Math.hypot(dad.g.position.x - P.pos.x, dad.g.position.z - P.pos.z) > 6) {
+    // Pepe ha sentito papà: corre avanti nella sua direzione e si ferma ad aspettarti
+    const dx = dad.g.position.x - P.pos.x, dz = dad.g.position.z - P.pos.z, dd = Math.hypot(dx, dz); tx = P.pos.x + dx / dd * 4; tz = P.pos.z + dz / dd * 4; spd = 4.5;
+    if (cat.meowT <= 0) { cat.meowT = 9; sfx('meow', cat.g.position); }
   } else {
     const back = new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw));
     tx = P.pos.x + back.x * 1.6 + Math.cos(P.yaw) * .8; tz = P.pos.z + back.z * 1.6 - Math.sin(P.yaw) * .8; spd = 0;
@@ -1153,7 +1357,7 @@ function updateCat(dt) {
   for (const m of monsters) { if (m.dead || m.fake) continue; const md = Math.hypot(m.g.position.x - g.position.x, m.g.position.z - g.position.z); if (md < nd) { nd = md; near = m; } }
   cat.body.scale.y = near ? 1.35 : 1; cat.tail.rotation.x = near ? -1.4 : -.5 + Math.sin(performance.now() / 500) * .2;
   if (near) { g.rotation.y = Math.atan2(near.g.position.x - g.position.x, near.g.position.z - g.position.z); if (cat.hissT <= 0) { cat.hissT = 7; sfx('hiss', cat.g.position); near.flash = 1.2; msg(nd < 6 ? 'Pepe soffia! Qualcosa è vicinissimo!' : 'Pepe arruffa il pelo e soffia verso il buio...', 3); } }
-  $('catSt').textContent = near ? 'Pepe: in allarme' : goal ? 'Pepe: ha fiutato qualcosa' : 'Pepe: con te';
+  $('catSt').textContent = near ? 'Pepe: in allarme' : goal ? 'Pepe: ha fiutato qualcosa' : dad && !F.dadFound ? 'Pepe: ha sentito papà' : 'Pepe: con te';
 }
 function petCat() {
   if (!cat.out) return; if (Math.hypot(cat.g.position.x - P.pos.x, cat.g.position.z - P.pos.z) > 2.6) { msg('Pepe è troppo lontano.', 2); return; }
@@ -1224,7 +1428,7 @@ function updateMonsters(dt) {
   }
   // allucinazioni
   if (P.san < 30) { fakeT -= dt; if (fakeT <= 0) { fakeT = rnd(12, 22); const a = P.yaw + rnd(-.6, .6); makeWhisperer(P.pos.x - Math.sin(a) * 12, P.pos.z - Math.cos(a) * 12, true); } }
-  if (P.san < 50) { whisperT -= dt; if (whisperT <= 0) { whisperT = rnd(5, 12); sfx('whisper', { x: P.pos.x + rnd(-3, 3), z: P.pos.z + rnd(-3, 3) }); const L = ['...Leo...', 'ascolta il seme...', 'papà non tornerà', 'spegni la luce...', 'Ph\'nglui... no. Non quelle parole.', 'perché corri?']; msg(L[Math.floor(Math.random() * L.length)], 2.5); } }
+  if (P.san < 50) { whisperT -= dt; if (whisperT <= 0) { whisperT = rnd(5, 12); sfx('whisper', { x: P.pos.x + rnd(-3, 3), z: P.pos.z + rnd(-3, 3) }); const L = ['...Leo...', 'ascolta il seme...', 'papà non tornerà', 'spegni la luce...', '...campione...', 'al cratere non fa male', 'vieni anche tu', 'Ph\'nglui... no. Non quelle parole.', 'perché corri?']; msg(L[Math.floor(Math.random() * L.length)], 2.5); } }
 }
 
 function updateWorld(dt, t) {
@@ -1248,7 +1452,8 @@ function drawMap() {
   const s = .82; const X = x => x * s + 100, Z = z => z * s + 95;
   mctx.clearRect(0, 0, 200, 200); mctx.fillStyle = '#2a2b2f'; mctx.fillRect(X(-4), Z(-105), 8 * s, 175 * s); mctx.fillRect(X(-110), Z(6), 220 * s, 8 * s); mctx.fillRect(X(-110), Z(-59), 220 * s, 8 * s);
   mctx.font = '9px Inter'; mctx.textAlign = 'center';
-  for (const k in buildings) { const b = buildings[k]; mctx.fillStyle = b.name ? '#5d7a66' : '#3a3d40'; mctx.fillRect(X(b.x - b.w / 2), Z(b.z - b.d / 2), b.w * s, b.d * s); if (b.name) { mctx.fillStyle = '#e6e2d3'; mctx.fillText(b.name.split(' ')[0], X(b.x), Z(b.z) + 3); } }
+  for (const k in buildings) { const b = buildings[k], nm = b.name || b.mapName; mctx.fillStyle = nm ? '#5d7a66' : '#3a3d40'; mctx.fillRect(X(b.x - b.w / 2), Z(b.z - b.d / 2), b.w * s, b.d * s); if (nm) { mctx.fillStyle = '#e6e2d3'; mctx.fillText(nm.split(' ')[0], X(b.x), Z(b.z) + 3); } }
+  if (dad && dad.state !== 'lost' && curStep() && curStep().id === 'find') { mctx.fillStyle = '#7fb6ff'; mctx.beginPath(); mctx.arc(X(dad.g.position.x), Z(dad.g.position.z), 3, 0, 7); mctx.fill(); }
   if (crater.visible) { mctx.fillStyle = '#5dff8f'; mctx.beginPath(); mctx.arc(X(CR.x), Z(CR.z), 4, 0, 7); mctx.fill(); }
   grates.forEach(g => { if (g.found) { mctx.fillStyle = '#c9a85a'; mctx.fillRect(X(g.x) - 2, Z(g.z) - 2, 4, 4); } });
   if (cat.out) { mctx.fillStyle = '#d08a3a'; mctx.beginPath(); mctx.arc(X(cat.g.position.x), Z(cat.g.position.z), 2, 0, 7); mctx.fill(); }
@@ -1268,12 +1473,20 @@ function hud() {
   $('hurt').style.opacity = P.hurtT > 0 ? 1 : clamp((35 - P.hp) / 60, 0, .6);
   canvas.style.filter = P.w.pain > 0 ? `blur(${Math.min(2, P.w.pain * .2)}px)` : '';
   const nz = $('noise'); const nl = P.noiseLvl || 0; nz.style.width = nz.style.height = (12 + nl * 3.2) + 'px'; nz.style.borderColor = nl > 10 ? 'rgba(255,74,74,.75)' : nl > 3 ? 'rgba(255,215,90,.6)' : 'rgba(93,255,143,.45)';
-  if (phase === 'play') compass();
+  if (phase !== 'meteor') { compass(); refreshObj(); }
   drawMap();
 }
 
 function die() { if (dead) return; dead = true; document.exitPointerLock?.(); $('endT').textContent = 'Il buio ti ha preso'; $('endS').textContent = `Sei sopravvissuto fino alle ${fmt(gameMin)}. Creature abbattute: ${P.kills}.`; $('end').classList.remove('hide'); $('hud').classList.add('hide'); }
-function win() { if (dead) return; dead = true; document.exitPointerLock?.(); sfx('dawn'); $('endT').textContent = "L'alba"; $('endS').textContent = `Il cielo si tinge di grigio e le creature tornano nel cratere. Tu e Pepe ce l'avete fatta. Creature abbattute: ${P.kills}. ${objN >= 4 ? 'Il biglietto di papà è nella tua tasca: lui è là fuori, e adesso tocca a te trovarlo.' : 'Di papà, nessuna traccia. Per ora.'}`; $('end').classList.remove('hide'); $('hud').classList.add('hide'); }
+function win() {
+  if (dead) return; dead = true; document.exitPointerLock?.(); sfx('dawn');
+  const k = ` Creature abbattute: ${P.kills}.`; let T1 = "L'alba", T2;
+  if (dad && !F.dadLost && F.dadFound) T2 = (dad.state === 'safe' ? "La prima luce entra dalle finestre della caserma. " : "La prima luce vi trova all'aperto, nell'erba bagnata. ") + "Il canto si spegne a metà di una nota. Papà apre gli occhi: sono i suoi. Ti stringe così forte che Pepe protesta. «Testardo» dice. «Come tua madre.» Ashgrove è ferita e silenziosa, e il cratere fuma ancora. Ma voi due ci siete." + k;
+  else if (F.dadLost) { T1 = "L'alba, senza di lui"; T2 = "Il sole sorge su un cratere che fuma. Da qualche parte, laggiù, il seme dorme, e con lui papà. Ti tieni stretto Pepe e il suo biglietto. Halden ha scritto che di giorno il seme dorme. Allora tornerai di giorno." + k; }
+  else if (dad && !F.dadFound) { T1 = "L'alba"; T2 = "Le creature tornano nel cratere con la prima luce. Al bordo, inginocchiato nell'erba bruciata, c'è un uomo in divisa che si guarda le mani come se non fossero sue. Papà. Non ha toccato il seme. Ce l'avete fatta per un soffio." + k; }
+  else T2 = `Il cielo si tinge di grigio e le creature tornano nel cratere. Tu e Pepe ce l'avete fatta. ${F.carNote ? 'Il biglietto di papà è nella tua tasca: lui è là fuori, e adesso tocca a te trovarlo.' : 'Di papà, nessuna traccia. Per ora.'}` + k;
+  $('endT').textContent = T1; $('endS').textContent = T2; $('end').classList.remove('hide'); $('hud').classList.add('hide');
+}
 
 // ---------- loop ----------
 let last = performance.now();
@@ -1285,8 +1498,8 @@ function loop(now) {
     if (P.cd > 0) P.cd -= dt;
     if (phase === 'play') updateEvents(dt);
     if (phase === 'intro') introUpdate(dt); else if (phase === 'meteor') meteorUpdate(dt);
-    else { gameMin += dt * 1.0; if (gameMin >= 1440 + 360) win(); }
-    updatePlayer(dt); updateCat(dt); updateAudio(dt); if (phase === 'play') updateMonsters(dt);
+    else { gameMin += dt * .55; if (gameMin >= 1440 + 360) win(); }
+    updatePlayer(dt); updateCat(dt); updateAudio(dt); if (phase === 'play') { updateMonsters(dt); updateDad(dt); }
     hud();
   }
   updateWorld(dt, t); updateRain(dt); updateMist(dt); updateIchor(dt); updateTrail();
@@ -1449,12 +1662,19 @@ function quickHeal() {
 }
 
 // bussola e obiettivi
-const TGT = { 1: null, 2: { x: 12, z: -25, n: 'Polizia' }, 3: { x: 38, z: 26, n: 'Auto di papà' }, 4: { x: -24, z: -70, n: 'Pompieri' }, 5: { x: -24, z: -76, n: 'Rifugio' } };
+const D_POL = { x: 11, z: -25 }, D_FIRE = { x: -24, z: -87 }, D_PH = { x: -7, z: -8 }, D_HAL = { x: -62, z: 3 };
+const TGT = { bag: { x: -19.6, z: 27.2, n: 'Borsa' }, call: { x: -6, z: 30, n: 'Uscita' }, wait: { x: -5.4, z: 24.2, n: 'Panchina' },
+  police: { x: 26, z: -27, n: 'Polizia', door: D_POL }, car: { x: 38, z: 26, n: 'Auto 3' }, gen: { x: -29.5, z: -85, n: 'Generatore', door: D_FIRE },
+  fire: { x: -18, z: -73.8, n: 'Tracce di papà', door: D_FIRE }, pharm: { x: -10.6, z: -11.2, n: 'Farmacia', door: D_PH }, halden: { x: -60, z: -4, n: 'Casa Halden', door: D_HAL },
+  find: { n: 'Papà', dyn: () => dad && dad.g.position }, escort: { x: -24, z: -78, n: 'Caserma', door: D_FIRE }, dawn: { x: -24, z: -78, n: 'Rifugio', door: D_FIRE },
+  lost: { x: -24, z: -78, n: 'Rifugio', door: D_FIRE }, genfail: { x: -29.5, z: -85, n: 'Generatore', door: D_FIRE } };
 const wrapA = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 function compass() {
   const W = 340, half = W / 2, k = half / (Math.PI / 2); let h = '';
   [['N', 0], ['E', -Math.PI / 2], ['S', Math.PI], ['O', Math.PI / 2]].forEach(([n, a]) => { const r = wrapA(a - P.yaw); if (Math.abs(r) < Math.PI / 2) h += `<span class="cd" style="left:${half - r * k}px">${n}</span>`; });
-  const T = TGT[objN]; let txt = '';
+  const st = curStep(), T0 = st && TGT[st.id]; let txt = '', T = T0;
+  if (T0 && T0.dyn) { const p = T0.dyn(); T = p ? { x: p.x, z: p.z, n: T0.n } : null; }
+  if (T && T.door && Math.hypot(T.x - P.pos.x, T.z - P.pos.z) > 13) T = { x: T.door.x, z: T.door.z, n: T.n };
   if (T) { const dx = T.x - P.pos.x, dz = T.z - P.pos.z, d = Math.hypot(dx, dz); const r = wrapA(Math.atan2(-dx, -dz) - P.yaw); const x = clamp(half - r * k, 6, W - 6); h += `<span class="tg" style="left:${x}px">◆</span>`; txt = `${T.n} · ${Math.round(d)} m`; if (d < 6) txt = T.n; }
   $('compIn').innerHTML = h; $('compT').textContent = txt;
 }
@@ -1476,9 +1696,9 @@ function crater_pulse() {
 function updateEvents(dt) {
   if (flick > 0) flick -= dt;
   // ondate alle 00:00, 02:00, 04:00
-  for (const h of [1440, 1560, 1680]) if (gameMin >= h && !EV['w' + h]) { EV['w' + h] = 1; crater_pulse(); }
+  for (const h of [1440, 1560, 1680]) if (gameMin >= h && !EV['w' + h]) { EV['w' + h] = 1; crater_pulse(); if (h === 1680 && genOn) setTimeout(genFailure, 2500); }
   // telefonata
-  if (gameMin >= 1290 && !EV.phone) { EV.phone = 1; ring(); msg('Il telefono vibra. Sullo schermo: PAPÀ.', 4); setTimeout(() => { staticBurst(2); sfx('whisper', { x: P.pos.x, z: P.pos.z }); msg('«...Leo... resisti... non andare al cr...» Poi solo statica.', 6); }, 3800); }
+  if (gameMin >= 1290 && !EV.phone) { EV.phone = 1; ring(); msg('Il telefono vibra. Sullo schermo: PAPÀ.', 4); setTimeout(() => { staticBurst(2); sfx('whisper', { x: P.pos.x, z: P.pos.z }); msg('«...Leo... sei al sicuro? ...non andare al parco... la caserma... la luce...» Poi solo statica, e sotto la statica un coro a bocca chiusa.', 8); }, 3800); }
   // scuola
   if (!EV.school && inBox(-65, -35, -34, -16)) { EV.school = 1; flick = 1.6; sfx('stinger'); setTimeout(() => { const m = makeWhisperer(-50, -13); m.state = 'chase'; m.tgt.set(P.pos.x, 0, P.pos.z); m.t = 5; sfx('growl', m.g.position); msg('La torcia sfarfalla. Alle tue spalle, la porta della scuola cigola...', 4); }, 1400); }
   // ombra che attraversa la strada
@@ -1495,19 +1715,26 @@ function updateEvents(dt) {
   if (P.bat < 25 && P.bat > 0) hint('bat', 'La <b>batteria</b> si sta esaurendo. Spegni la torcia con <b>F</b> quando puoi e cerca batterie.');
   if (P.hp < 50) hint('hp', 'Sei messo male. Premi <b>Q</b> per curarti con l\'oggetto giusto.');
 }
+// alle 04:00 l'onda del cratere fa saltare il generatore: va riacceso sotto pressione
+function genFailure() {
+  if (!genOn) return; genOn = false; F.genFail = 1; genSeq = []; fireLights.forEach(l => l.intensity = 0); flick = 1.2;
+  scene.children.forEach(o => { if (o.userData.lever) o.position.y = 1.3; }); sfx('clang', { x: -29, z: -84 }); addNoise(-24, -78, 45);
+  msg("Il generatore tossisce, singhiozza... e si spegne. Buio. Le leve sono tornate su.", 6); refreshObj();
+  for (const m of monsters) if (m.kind === 'w' && !m.fake && Math.hypot(m.g.position.x + 24, m.g.position.z + 78) < 70) { m.tgt.set(-24, 0, -78); m.state = 'invest'; m.t = 10; }
+}
 // suono della pioggia
 function buildRain() { const n = AC.createBufferSource(); n.buffer = noiseBuf(); n.loop = true; const f = filt(n, 'highpass', 1800, .3); const g = AC.createGain(); g.gain.value = .045; f.connect(g); g.connect(master); n.start(); }
 
 handNoShadow();
 // ---------- avvio ----------
-$('obj').textContent = OBJ[1];
+refreshObj(true);
 $('qual').value = QUAL; $('qual').onchange = e => { localStorage.setItem('ashQ', e.target.value); const u = new URL(location.href); u.searchParams.delete('q'); location.href = u.href; };
 $('go').onclick = () => {
-  $('start').classList.add('hide'); $('hud').classList.remove('hide'); started = true; initAudio(); lock();
-  hint('move', 'Muoviti con <b>W A S D</b> e guardati intorno col <b>mouse</b>. <b>E</b> per interagire. <b>Invio</b> salta l\'introduzione.', 8);
+  $('start').classList.add('hide'); $('hud').classList.remove('hide'); started = true; initAudio();
+  story('Ashgrove · 14 novembre · 20:40', 'Fine della lezione', "Il dojo profuma di legno e di sudore. Gli altri ragazzi sono già andati via. Il sensei Kiyomi ha spento metà delle luci ed è uscito di fretta, massaggiandosi le tempie.\n\nPapà ha promesso: «Alle 20:45 sono lì. Stavolta puntuale, giuro.» È di turno stanotte, ma ha detto che passa lo stesso.\n\nHai qualche minuto. Recupera la tua borsa, guardati intorno, poi vai ad aspettarlo fuori sulla panchina. Come sempre.", () => hint('move', 'Muoviti con <b>W A S D</b> e guardati intorno col <b>mouse</b>. <b>E</b> per esaminare e interagire. Segui il rombo ◆ sulla bussola. <b>Invio</b> salta il prologo.', 10));
 };
 requestAnimationFrame(loop);
-window.__game = { P, monsters, cat, renderer, get phase() { return phase; }, ff() { startMeteor(); T = 10; }, get gm() { return gameMin; }, set gm(v) { gameMin = v; } };
+window.__game = { P, F, I: interact, ui: () => uiOpen, closeStory, closeUI, get gen() { return genOn; }, monsters, cat, renderer, get dad() { return dad; }, step: () => curStep().id, story, genFailure, win, setGen(v) { genOn = v; if (v) { F.gen = 1; fireLights.forEach(l => l.intensity = 40); } }, get phase() { return phase; }, ff() { startMeteor(); T = 10; }, setT(v) { T = v; }, get gm() { return gameMin; }, set gm(v) { gameMin = v; } };
 }
 </script>
 </body>
