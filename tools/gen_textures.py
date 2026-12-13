@@ -259,6 +259,12 @@ def metal():
     save('metal', base, height, rough, metal=met, nstrength=5)
 
 
+def fill_transparent(img):
+    """Colora i pixel trasparenti con il colore medio: niente bordi o riquadri neri se una GPU ignora l'alfa."""
+    m = img[..., 3] > .5
+    img[~m, :3] = img[m, :3].mean(0)
+
+
 # ---------- fogliame: atlante di foglie con canale alfa ----------
 def foliage():
     n = 512
@@ -285,6 +291,7 @@ def foliage():
     # bordo trasparente per evitare cuciture
     edge = np.minimum(np.minimum(xx2, n - 1 - xx2), np.minimum(yy2, n - 1 - yy2))
     img[edge < 4, 3] = 0
+    fill_transparent(img)
     Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8), 'RGBA').save(f'{OUT}/foliage.png', optimize=True)
     print('ok foliage')
 
@@ -306,6 +313,7 @@ def grasscard():
             xa, xb = int(max(0, x - half)), int(min(w - 1, x + half))
             img[h - 1 - yi, xa:xb + 1, :3] = c * (0.55 + 0.5 * t)
             img[h - 1 - yi, xa:xb + 1, 3] = 1
+    fill_transparent(img)
     Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8), 'RGBA').save(f'{OUT}/grass.png', optimize=True)
     print('ok grass')
 
