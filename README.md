@@ -42,7 +42,16 @@ docker run -d -p 8080:80 --name ombre-su-ashgrove ombre-su-ashgrove
 
 ## Grafica e dinamiche
 
-- Post-processing con bloom, grana da pellicola, vignettatura e aberrazione cromatica che cresce quando la sanità mentale cala.
+- **Materiali fotografici PBR** (colore, normal map, rugosità, occlusione) da scansioni reali: asfalto bagnato con pozzanghere, marciapiedi, mattoni, assi di legno, tegole, pavimenti, erba, corteccia, metallo arrugginito, terra bruciata.
+- **Oggetti fotorealistici**: lampioni in ghisa, idranti, bidoni e sacchi della spazzatura, barili, panchine, barriere stradali, un'auto coperta da un telo, tronchi caduti e massi bruciati attorno al cratere.
+- **Mostri lovecraftiani**: i Sussurranti sono figure scheletriche troppo alte, ingobbite, senza occhi, con braccia che arrivano alle ginocchia, dita ad artiglio, ginocchia rovesciate, costole e vertebre in vista, pelle viscida attraversata da vene di icore verde che pulsano. La testa si apre come un fiore di carne con file di denti e una gola luminosa; tentacoli con ventose pendono dal mento e dalla schiena. Muovono la testa a scatti, come se ascoltassero. Le Larve di Luce hanno un guscio gelatinoso pieno di occhi.
+- **Mano in prima persona** modellata: pugno chiuso con nocche, falangi, unghie e pollice, pelle con riflesso sottocutaneo e manica del karategi.
+- **Illuminazione d'ambiente da HDRI notturna**: riflessi realistici su asfalto, vetri, carrozzerie e pelle viscida dei mostri.
+- **Ombre della luna** che seguono il giocatore, torcia con fascio realistico (anello della parabola) e alone nella pioggia.
+- **Nebbia volumetrica**: più densa al suolo e a chiazze, sfuma con l'altezza.
+- **Modelli nuovi**: case con tetto a capanna e rivestimento in legno, edifici pubblici con parapetto e zoccolo, finestre con cornici, montanti e davanzali, interni illuminati con tende, marciapiedi rialzati con cordolo, strisce pedonali, lampioni in ghisa con coni di luce, alberi con rami e chiome di foglie, erba alta, auto con carrozzeria smussata, vetri, ruote e fari.
+- Post-processing: antialiasing MSAA, occlusione ambientale GTAO (qualità alta), bloom, color grading cinematografico (ombre fredde, luci calde), grana da pellicola, vignettatura e aberrazione cromatica che cresce quando la sanità mentale cala.
+- **Qualità grafica** selezionabile nella schermata iniziale: Alta, Media, Bassa (per PC lenti). La scelta viene ricordata dal browser; si può forzare anche con `?q=bassa` nell'indirizzo.
 - Ombre dinamiche della torcia, pioggia, nebbia bassa, strade bagnate e finestre illuminate che si spengono col blackout.
 - Bussola in alto con il rombo ◆ verso l'obiettivo e la distanza. Un cerchio al centro mostra quanto rumore fai. Le icone **?** e **!** sopra i mostri indicano se ti stanno cercando o inseguendo.
 - Suggerimenti contestuali la prima volta che servono. Colpi con schizzi di icore, hit-marker, scossone e indicatore della direzione del danno.
@@ -54,13 +63,18 @@ docker run -d -p 8080:80 --name ombre-su-ashgrove ombre-su-ashgrove
 Dockerfile, nginx.conf, docker-compose.yml
 game/index.html            tutto il gioco (logica, grafica procedurale, audio sintetizzato)
 game/vendor/three.module.min.js   Three.js r160
-game/vendor/addons/               post-processing di Three.js (bloom, output)
+game/vendor/addons/               addon di Three.js r160 (post-processing, GTAO, EXRLoader, RoundedBox)
+game/assets/textures/ph/          texture fotografiche PBR (Poly Haven)
+game/assets/textures/             fogliame, erba e mappe procedurali originali
+game/assets/models/               modelli glTF (Poly Haven)
+game/assets/hdri/night.exr        HDRI notturna per l'illuminazione d'ambiente
+tools/gen_textures.py             rigenera le texture (Python 3, numpy, Pillow)
 ```
 
-## Audio
+## Crediti delle risorse
 
-Tutto l'audio è generato in tempo reale con Web Audio, senza file esterni:
-
-- **Colonna sonora adattiva:** pad e campane malinconiche nel prologo, armonie frigie inquietanti di notte, accordi più caldi nel rifugio dei pompieri. Si aggiungono archi dissonanti, sub-basso e un battito cardiaco quando i mostri si avvicinano o la sanità mentale crolla.
-- **Audio 3D (HRTF):** sussurri e ringhi dei mostri, Pepe che soffia, miagola e fa le fusa, il ronzio del cratere, il generatore, l'allarme. Le cuffie sono consigliate.
-- **Ambiente:** vento, grilli e cani lontani prima dell'impatto (poi il silenzio), rombi lontani, passi che cambiano con corsa e accovacciamento, riverbero.
+- **Texture fotografiche** (Poly Haven, CC0): asphalt_02, concrete_pavement, brick_wall_02, weathered_plank_siding, grey_roof_tiles_02, laminate_floor_02, sparse_grass, bark_brown_02, rusty_metal_02, burned_ground_01. In `game/assets/textures/ph/`.
+- **Modelli 3D** (Poly Haven, CC0): street_lamp_01, fire_hydrant, metal_trash_can, painted_wooden_bench, trashbag, Barrel_01, concrete_road_barrier, covered_car, boulder_01, dead_tree_trunk. In `game/assets/models/`.
+- HDRI `night.exr`: "Dikhololo Night" di [Poly Haven](https://polyhaven.com), CC0, nella versione ridotta del pacchetto npm `@pmndrs/assets` (CC0).
+- Mostri, mano, alberi, case, auto, fogliame, erba e mappa del bagnato dell'asfalto: originali, generati dal codice del gioco e da `tools/gen_textures.py`.
+- Three.js e i suoi addon: licenza MIT.
