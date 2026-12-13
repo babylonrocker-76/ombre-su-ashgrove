@@ -376,7 +376,7 @@ fireLights[0].position.set(-30, 5, -78); fireLights[1].position.set(-18, 5, -78)
   addInteract(x, -85, () => genOn ? 'Generatore in funzione' : `Abbassa la leva ${n}`, () => {
     if (genOn) return; genSeq.push(n); lv.position.y = 1.0; sfx('clang');
     const want = ['blu', 'rosso', 'bianco'];
-    if (genSeq.some((s, i) => s !== want[i])) { genSeq = []; addNoise(-29, -84, 40); msg("Un allarme stridulo! Le leve tornano su. Qualcosa ha sentito..."); sfx('alarm'); setTimeout(() => scene.children.forEach(o => { if (o.userData.lever) o.position.y = 1.3; }), 400); }
+    if (genSeq.some((s, i) => s !== want[i])) { genSeq = []; addNoise(-29, -84, 40); msg("Un allarme stridulo! Le leve tornano su. Qualcosa ha sentito..."); sfx('alarm', { x: -29, z: -84 }); setTimeout(() => scene.children.forEach(o => { if (o.userData.lever) o.position.y = 1.3; }), 400); }
     else if (genSeq.length === 3) { genOn = true; fireLights.forEach(l => l.intensity = 40); gunDoor.visible = false; gunDoor.userData.col.off = true; msg("Il generatore ruggisce. Luce! E la serratura elettrica dell'armeria si è sbloccata."); sfx('boom'); setObj(5); }
   }, 1.4);
   lv.userData.lever = true;
@@ -444,39 +444,131 @@ function throwFlare() {
   const f = flares.reduce((a, b) => a.t < b.t ? a : b);
   const dir = new THREE.Vector3(); camera.getWorldDirection(dir); dir.y = 0; dir.normalize();
   const p = P.pos.clone().addScaledVector(dir, 5); f.t = 45; f.m.visible = true; f.m.position.set(p.x, .15, p.z); f.l.position.set(p.x, 1, p.z); f.l.intensity = 35;
-  msg('Il razzo sibila e illumina la strada di rosso.'); sfx('hiss');
+  msg('Il razzo sibila e illumina la strada di rosso.'); sfx('hiss', p);
 }
 
-// ---------- audio ----------
-let AC = null, master = null, drone = null;
+// ---------- audio: colonna sonora procedurale + suoni 3D ----------
+let AC = null, master = null, musicBus = null, sfxBus = null, verb = null, nBuf = null;
+const A = {};
+const NOTE = m => 440 * Math.pow(2, (m - 69) / 12);
 function initAudio() {
   try {
-    AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = .55; master.connect(AC.destination);
-    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; drone = AC.createGain(); drone.gain.value = .03; lp.connect(drone); drone.connect(master);
-    [55, 55.6, 82.4].forEach(f => { const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(); });
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = AC.createDynamicsCompressor(); comp.connect(AC.destination);
+    master = AC.createGain(); master.gain.value = .85; master.connect(comp);
+    verb = AC.createConvolver(); verb.buffer = impulse(3.8); const vg = AC.createGain(); vg.gain.value = .55; verb.connect(vg); vg.connect(master);
+    musicBus = AC.createGain(); musicBus.gain.value = .55; musicBus.connect(master); musicBus.connect(verb);
+    sfxBus = AC.createGain(); sfxBus.connect(master);
+    buildMusic(); buildAmbience();
   } catch (e) { AC = null; }
 }
-let nBuf = null;
-function noiseSrc(d) { if (!nBuf) { nBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const a = nBuf.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; } const s = AC.createBufferSource(); s.buffer = nBuf; s.start(AC.currentTime, rnd(0, 1), d); return s; }
-function env(node, peak, a, d) { const g = AC.createGain(); const t = AC.currentTime; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d); node.connect(g); g.connect(master); return g; }
+function impulse(sec) { const n = AC.sampleRate * sec, b = AC.createBuffer(2, n, AC.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); } return b; }
+function noiseBuf() { if (!nBuf) { nBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const a = nBuf.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; } return nBuf; }
+function noiseSrc(d) { const s = AC.createBufferSource(); s.buffer = noiseBuf(); s.start(AC.currentTime, rnd(0, 1), d); return s; }
+function env(node, peak, a, d, dest = sfxBus, wet = false) { const g = AC.createGain(); const t = AC.currentTime; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d); node.connect(g); g.connect(dest); if (wet) g.connect(verb); return g; }
 function filt(src, type, f, q = 1) { const b = AC.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; src.connect(b); return b; }
 function osc(type, f0, f1, d) { const o = AC.createOscillator(); o.type = type; const t = AC.currentTime; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); o.start(); o.stop(t + d + .05); return o; }
-function sfx(k) {
+function panAt(x, y, z, ref = 3) {
+  const p = AC.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = 1.1; p.maxDistance = 250;
+  if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z);
+  p.connect(sfxBus); return p;
+}
+function sfx(k, pos) {
   if (!AC) return;
+  const D = pos ? panAt(pos.x, 1.5, pos.z) : sfxBus;
   switch (k) {
-    case 'pick': env(osc('sine', 880, 1320, .1), .15, .005, .12); break;
-    case 'hit': env(osc('sine', 140, 45, .15), .5, .005, .18); env(filt(noiseSrc(.1), 'lowpass', 900), .3, .002, .08); break;
-    case 'shot': env(filt(noiseSrc(.4), 'lowpass', 2200), 1, .002, .3); env(osc('sine', 90, 30, .25), .7, .002, .25); break;
-    case 'hiss': env(filt(noiseSrc(1), 'highpass', 3000), .25, .05, .8); break;
-    case 'meow': { const o = AC.createOscillator(); o.type = 'triangle'; const t = AC.currentTime; o.frequency.setValueAtTime(600, t); o.frequency.linearRampToValueAtTime(1100, t + .15); o.frequency.linearRampToValueAtTime(650, t + .5); o.start(); o.stop(t + .55); env(filt(o, 'bandpass', 900, 2), .2, .05, .45); break; }
-    case 'whisper': env(filt(noiseSrc(1), 'bandpass', rnd(900, 2600), 6), .25, .2, .7); break;
-    case 'growl': env(filt(osc('sawtooth', 70, 50, .8), 'lowpass', 300), .35, .1, .7); break;
-    case 'hurt': env(osc('sawtooth', 320, 140, .25), .25, .005, .25); break;
-    case 'boom': env(filt(noiseSrc(2), 'lowpass', 260), 1.4, .01, 2.8); env(osc('sine', 50, 25, 2.5), 1, .01, 2.5); break;
-    case 'clang': env(osc('square', 300, 280, .3), .12, .002, .3); env(osc('square', 460, 440, .3), .08, .002, .3); break;
-    case 'alarm': for (let i = 0; i < 4; i++) setTimeout(() => env(osc('square', 1200, 900, .2), .12, .01, .2), i * 260); break;
-    case 'swish': env(filt(noiseSrc(.2), 'bandpass', 1500, 1), .2, .02, .15); break;
+    case 'pick': env(osc('sine', 880, 1320, .1), .15, .005, .12, D); break;
+    case 'hit': env(osc('sine', 140, 45, .15), .5, .005, .18, D); env(filt(noiseSrc(.1), 'lowpass', 900), .3, .002, .08, D); break;
+    case 'shot': env(filt(noiseSrc(.4), 'lowpass', 2200), 1, .002, .3, D, true); env(osc('sine', 90, 30, .25), .7, .002, .25, D); break;
+    case 'hiss': env(filt(noiseSrc(1), 'highpass', 3000), .35, .05, .8, D); break;
+    case 'meow': { const o = AC.createOscillator(); o.type = 'triangle'; const t = AC.currentTime; o.frequency.setValueAtTime(600, t); o.frequency.linearRampToValueAtTime(1100, t + .15); o.frequency.linearRampToValueAtTime(650, t + .5); o.start(); o.stop(t + .55); env(filt(o, 'bandpass', 900, 2), .3, .05, .45, D); break; }
+    case 'purr': { const n = filt(noiseSrc(2), 'lowpass', 160); const am = AC.createGain(); const lfo = AC.createOscillator(); lfo.frequency.value = 24; const lg = AC.createGain(); lg.gain.value = .5; lfo.connect(lg); lg.connect(am.gain); lfo.start(); lfo.stop(AC.currentTime + 2); n.connect(am); env(am, .6, .3, 1.6, D); break; }
+    case 'whisper': for (let i = 0; i < 3; i++) env(filt(noiseSrc(1.2), 'bandpass', rnd(900, 3200), 8), .22, rnd(.1, .4), rnd(.4, .9), D, true); break;
+    case 'growl': { const o = osc('sawtooth', 75, 45, .9); const lfo = AC.createOscillator(); lfo.frequency.value = 18; const lg = AC.createGain(); lg.gain.value = 20; lfo.connect(lg); lg.connect(o.frequency); lfo.start(); lfo.stop(AC.currentTime + 1); env(filt(o, 'lowpass', 400), .45, .1, .8, D, true); break; }
+    case 'hurt': env(osc('sawtooth', 320, 140, .25), .25, .005, .25, D); break;
+    case 'boom': env(filt(noiseSrc(2), 'lowpass', 260), 1.4, .01, 2.8, D, true); env(osc('sine', 50, 25, 2.5), 1, .01, 2.5, D); break;
+    case 'fall': { const n = noiseSrc(2); const b = AC.createBiquadFilter(); b.type = 'bandpass'; b.Q.value = 3; const t = AC.currentTime; b.frequency.setValueAtTime(4000, t); b.frequency.exponentialRampToValueAtTime(150, t + 2.6); n.connect(b); const g = AC.createGain(); g.gain.setValueAtTime(.05, t); g.gain.linearRampToValueAtTime(.9, t + 2.5); g.gain.linearRampToValueAtTime(0, t + 2.7); b.connect(g); g.connect(D); break; }
+    case 'clang': env(osc('square', 300, 280, .3), .12, .002, .3, D, true); env(osc('square', 460, 440, .3), .08, .002, .3, D); break;
+    case 'click': env(filt(noiseSrc(.03), 'highpass', 2500), .25, .001, .03, D); break;
+    case 'alarm': for (let i = 0; i < 4; i++) setTimeout(() => env(osc('square', 1200, 900, .2), .12, .01, .2, D, true), i * 260); break;
+    case 'swish': env(filt(noiseSrc(.2), 'bandpass', 1500, 1), .2, .02, .15, D); break;
+    case 'step': env(filt(noiseSrc(.12), 'bandpass', rnd(350, 750), 1.3), P.crouch ? .05 : (K.ShiftLeft || K.ShiftRight) ? .22 : .13, .004, .09, D); break;
+    case 'stinger': [62, 63, 68, 74.5].forEach(m => { const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = NOTE(m); o.start(); o.stop(AC.currentTime + 3.5); const g = AC.createGain(); const t = AC.currentTime; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.035, t + .9); g.gain.exponentialRampToValueAtTime(.0001, t + 3.3); filt(o, 'lowpass', 2200).connect(g); g.connect(musicBus); }); break;
+    case 'dawn': [62, 66, 69, 74, 78].forEach((m, i) => setTimeout(() => bell(m, .14), i * 350)); break;
   }
+}
+function buildMusic() {
+  A.padF = AC.createBiquadFilter(); A.padF.type = 'lowpass'; A.padF.frequency.value = 600; A.padF.Q.value = 2;
+  A.padG = AC.createGain(); A.padG.gain.value = 0; A.padF.connect(A.padG); A.padG.connect(musicBus);
+  A.pad = []; for (let i = 0; i < 4; i++) for (const det of [-8, 8]) { const o = AC.createOscillator(); o.type = 'sawtooth'; o.detune.value = det; o.frequency.value = 110; o.connect(A.padF); o.start(); A.pad.push({ o, i }); }
+  const lfo = AC.createOscillator(); lfo.frequency.value = .06; const lg = AC.createGain(); lg.gain.value = 300; lfo.connect(lg); lg.connect(A.padF.frequency); lfo.start();
+  A.tenG = AC.createGain(); A.tenG.gain.value = 0; A.tenG.connect(musicBus);
+  [86, 92, 87].forEach((m, i) => { const o = AC.createOscillator(); o.frequency.value = NOTE(m); const v = AC.createOscillator(); v.frequency.value = 4.5 + i; const vg = AC.createGain(); vg.gain.value = 7; v.connect(vg); vg.connect(o.frequency); v.start(); o.connect(A.tenG); o.start(); });
+  A.subG = AC.createGain(); A.subG.gain.value = 0; A.subG.connect(musicBus); A.sub = AC.createOscillator(); A.sub.frequency.value = NOTE(26); A.sub.connect(A.subG); A.sub.start();
+  A.chord = 0; A.chordT = 0; A.noteT = 2; A.beatT = 0; A.stingT = 0;
+}
+const CHORDS = {
+  prologue: [[57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65], [52, 55, 59, 64]],
+  night: [[50, 53, 57, 62], [51, 55, 58, 62], [50, 53, 57, 61], [49, 52, 55, 58]],
+  safe: [[50, 54, 57, 62], [55, 59, 62, 66], [52, 57, 61, 64], [50, 54, 57, 62]],
+};
+const SCALES = { prologue: [69, 72, 74, 76, 79, 81], night: [74, 75, 77, 79, 80, 82, 86], safe: [74, 76, 78, 81, 83, 86] };
+function setChord(mode, i) { const c = CHORDS[mode][i % 4], t = AC.currentTime; A.pad.forEach(p => p.o.frequency.setTargetAtTime(NOTE(c[p.i] - 12), t, 1.5)); A.sub.frequency.setTargetAtTime(NOTE(c[0] - 24), t, 2); }
+function bell(m, vel = .1) {
+  const t = AC.currentTime, g = AC.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + 3.8);
+  [1, 2.01, 3.98].forEach((h, k) => { const o = AC.createOscillator(); o.frequency.value = NOTE(m) * h; const og = AC.createGain(); og.gain.value = [1, .3, .1][k]; o.connect(og); og.connect(g); o.start(t); o.stop(t + 3.9); });
+  g.connect(musicBus);
+}
+function heartbeat(v) {
+  const t = AC.currentTime;
+  [0, .22].forEach((d, k) => { const o = AC.createOscillator(); o.frequency.setValueAtTime(62, t + d); o.frequency.exponentialRampToValueAtTime(34, t + d + .15); const g = AC.createGain(); g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(v * (k ? .7 : 1), t + d + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d + .2); o.connect(g); g.connect(sfxBus); o.start(t + d); o.stop(t + d + .25); });
+}
+function buildAmbience() {
+  const n = AC.createBufferSource(); n.buffer = noiseBuf(); n.loop = true;
+  A.windF = AC.createBiquadFilter(); A.windF.type = 'bandpass'; A.windF.Q.value = .8; A.windG = AC.createGain(); A.windG.gain.value = 0;
+  n.connect(A.windF); A.windF.connect(A.windG); A.windG.connect(master); n.start();
+  A.crG = AC.createGain(); A.crG.gain.value = 0; A.crG.connect(panAt(CR.x, 2, CR.z, 6));
+  [55, 82.5, 110.7].forEach((f, i) => { const o = AC.createOscillator(); o.type = i ? 'triangle' : 'sine'; o.frequency.value = f; const og = AC.createGain(); og.gain.value = .5; const am = AC.createOscillator(); am.frequency.value = .3 + i * .21; const ag = AC.createGain(); ag.gain.value = .4; am.connect(ag); ag.connect(og.gain); o.connect(og); og.connect(A.crG); o.start(); am.start(); });
+  A.genG = AC.createGain(); A.genG.gain.value = 0; A.genG.connect(panAt(-24, 2, -78, 4));
+  const go = AC.createOscillator(); go.type = 'sawtooth'; go.frequency.value = 50; filt(go, 'lowpass', 180).connect(A.genG); go.start();
+  A.cricketT = 1; A.rumbleT = 30; A.dogT = 12;
+}
+function cricket() {
+  const t = AC.currentTime, pan = panAt(P.pos.x + rnd(-20, 20), .3, P.pos.z + rnd(-20, 20), 4);
+  for (let i = 0; i < 3; i++) { const o = AC.createOscillator(); o.frequency.value = 4300 + rnd(-200, 200); const g = AC.createGain(), s = t + i * .07; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(.05, s + .01); g.gain.linearRampToValueAtTime(0, s + .05); o.connect(g); g.connect(pan); o.start(s); o.stop(s + .06); }
+}
+function dogBark() { const p = panAt(P.pos.x + rnd(-60, 60), 1, P.pos.z + rnd(-60, 60), 10); for (let i = 0; i < 2; i++) setTimeout(() => env(filt(osc('sawtooth', 420, 260, .12), 'bandpass', 800, 2), .25, .005, .12, p, true), i * 220); }
+let musicMode = 'prologue', threat = 0, stepPh = 0;
+const fwdV = new THREE.Vector3();
+function updateAudio(dt) {
+  if (!AC) return;
+  const L = AC.listener, p = camera.position; camera.getWorldDirection(fwdV);
+  if (L.positionX) { L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z; L.forwardX.value = fwdV.x; L.forwardY.value = fwdV.y; L.forwardZ.value = fwdV.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+  else { L.setPosition(p.x, p.y, p.z); L.setOrientation(fwdV.x, fwdV.y, fwdV.z, 0, 1, 0); }
+  const t = AC.currentTime;
+  if (dead) { master.gain.setTargetAtTime(.25, t, 2); return; }
+  const mode = phase === 'intro' ? 'prologue' : inFireStation(P.pos.x, P.pos.z) ? 'safe' : 'night';
+  if (mode !== musicMode) { musicMode = mode; A.chordT = 0; }
+  let nd = 99; for (const m of monsters) { if (m.dead || m.fake) continue; const d = Math.hypot(m.g.position.x - P.pos.x, m.g.position.z - P.pos.z); if (d < nd) nd = d; }
+  const target = phase === 'play' && mode !== 'safe' ? clamp((20 - nd) / 16, 0, 1) : 0;
+  threat += (target - threat) * Math.min(1, dt * 1.5);
+  A.padG.gain.setTargetAtTime(phase === 'meteor' ? .012 : mode === 'prologue' ? .05 : mode === 'safe' ? .055 : .04, t, .8);
+  A.tenG.gain.setTargetAtTime(threat * .03 + (P.san < 40 ? (40 - P.san) / 40 * .02 : 0), t, .4);
+  A.subG.gain.setTargetAtTime(mode === 'prologue' ? 0 : .1 + threat * .12, t, 1);
+  A.padF.frequency.setTargetAtTime(mode === 'safe' ? 1400 : mode === 'prologue' ? 900 : 450 + threat * 900, t, 1);
+  A.chordT -= dt; if (A.chordT <= 0) { A.chordT = mode === 'prologue' ? 6 : 9; setChord(mode, A.chord++); }
+  A.noteT -= dt; if (A.noteT <= 0) { const sc = SCALES[mode]; A.noteT = mode === 'prologue' ? rnd(1.2, 2.6) : rnd(2.5, 6) * (1 - threat * .5); if (phase !== 'meteor') bell(sc[Math.floor(Math.random() * sc.length)] - (mode === 'night' && Math.random() < .4 ? 12 : 0), mode === 'night' ? .05 : .08); }
+  A.stingT -= dt; if (target > .75 && A.stingT <= 0) { A.stingT = 25; sfx('stinger'); }
+  const hb = Math.max(threat, P.hp < 35 ? (35 - P.hp) / 35 : 0, P.san < 30 ? (30 - P.san) / 30 : 0);
+  if (hb > .15 && phase === 'play') { A.beatT -= dt; if (A.beatT <= 0) { A.beatT = 1.1 - hb * .55; heartbeat(.25 + hb * .45); } }
+  A.windG.gain.setTargetAtTime(phase === 'intro' ? .025 : .06, t, 1); A.windF.frequency.setTargetAtTime(420 + Math.sin(t * .13) * 260 + Math.sin(t * .37) * 120, t, .5);
+  A.cricketT -= dt; if (phase === 'intro' && A.cricketT <= 0) { A.cricketT = rnd(.25, .8); cricket(); }
+  A.dogT -= dt; if (phase === 'intro' && A.dogT <= 0) { A.dogT = rnd(8, 15); dogBark(); }
+  A.rumbleT -= dt; if (phase === 'play' && A.rumbleT <= 0) { A.rumbleT = rnd(25, 50); env(filt(noiseSrc(2), 'lowpass', 110), .6, 1.4, 3.5, sfxBus, true); }
+  A.genG.gain.setTargetAtTime(genOn ? .14 : 0, t, 1);
+  A.crG.gain.setTargetAtTime(crater.visible ? .4 : 0, t, 1);
+  // passi
+  const ph = Math.floor(P.bob / Math.PI); if (ph !== stepPh) { stepPh = ph; sfx('step'); }
 }
 
 // ---------- UI ----------
@@ -539,7 +631,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Tab' || e.code === 'KeyI') { toggleInv(); return; }
   if (uiOpen) return;
   K[e.code] = true;
-  if (e.code === 'KeyF') { if (P.bat > 0) { P.torchOn = !P.torchOn; sfx('clang'); } else msg('La batteria è scarica.'); }
+  if (e.code === 'KeyF') { if (P.bat > 0) { P.torchOn = !P.torchOn; sfx('click'); } else msg('La batteria è scarica.'); }
   if (e.code === 'KeyE') doInteract();
   if (e.code === 'KeyC') P.crouch = !P.crouch;
   if (e.code === 'KeyV') petCat();
@@ -597,7 +689,7 @@ function hurtMon(m, dmg, kb) {
   if (m.fake) { killMon(m, false); msg('...non c\'era niente. Solo la tua mente.'); return; }
   m.hp -= dmg; m.flash = .15; m.stun = Math.max(m.stun, kb ? .6 : .25); m.state = 'chase';
   if (kb) { const dx = m.g.position.x - P.pos.x, dz = m.g.position.z - P.pos.z, d = Math.hypot(dx, dz) || 1; m.g.position.x += dx / d * kb; m.g.position.z += dz / d * kb; }
-  if (m.hp <= 0) killMon(m); else if (m.kind === 'w') sfx('growl');
+  if (m.hp <= 0) killMon(m); else if (m.kind === 'w') sfx('growl', m.g.position);
 }
 function hurtPlayer(dmg, kind) {
   if (dead) return; P.hp -= dmg; P.hurtT = .4; sfx('hurt');
@@ -621,13 +713,13 @@ function introUpdate(dt) {
 }
 function startMeteor() {
   phase = 'meteor'; T = 0; meteor.visible = true; mFall = { from: new THREE.Vector3(CR.x - 140, 160, CR.z - 120), to: new THREE.Vector3(CR.x, .6, CR.z) };
-  msg('Una luce verde squarcia il cielo...', 3); sfx('whisper');
+  msg('Una luce verde squarcia il cielo...', 3); sfx('fall');
 }
 function meteorUpdate(dt) {
   T += dt; const k = Math.min(1, T / 2.6);
   meteor.position.lerpVectors(mFall.from, mFall.to, k * k); meteor.rotation.x += dt * 4;
   if (k >= 1 && !mFall.hit) {
-    mFall.hit = true; sfx('boom'); $('flash').style.opacity = 1; setTimeout(() => { $('flash').style.transition = 'opacity 2.5s'; $('flash').style.opacity = 0; }, 80);
+    mFall.hit = true; sfx('boom', mFall.to); $('flash').style.opacity = 1; setTimeout(() => { $('flash').style.transition = 'opacity 2.5s'; $('flash').style.opacity = 0; }, 80);
     shake = 1.6; crater.visible = true; spores.visible = true; crLight.intensity = 60;
     streetLights.forEach(l => l.intensity = 0); lampOn.emissiveIntensity = 0; carLight.intensity = 25;
     msg("L'impatto ti scuote le ossa. Poi... blackout. Tutta la città è al buio.", 5);
@@ -645,7 +737,7 @@ function meteorUpdate(dt) {
 }
 function releaseCat() {
   cat.out = true; cat.g.visible = true; const f = new THREE.Vector3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
-  cat.g.position.set(P.pos.x + f.x * 1.2, 0, P.pos.z + f.z * 1.2); sfx('meow');
+  cat.g.position.set(P.pos.x + f.x * 1.2, 0, P.pos.z + f.z * 1.2); sfx('meow', cat.g.position);
   msg('Qualcosa salta fuori dalla borsa da karate... Pepe! Il tuo gatto si era nascosto lì dentro!', 6);
   setTimeout(() => msg('Pepe sente cose che tu non senti. Tienilo vicino. (V per accarezzarlo)', 6), 3500);
 }
@@ -714,7 +806,7 @@ function updateCat(dt) {
   if (goal) {
     tx = goal.x; tz = goal.z; spd = 4;
     if (Math.hypot(g.position.x - goal.x, g.position.z - goal.z) < .8) {
-      if (cat.meowT <= 0) { cat.meowT = 4; sfx('meow'); if (!goal.hinted) { goal.hinted = true; msg('Pepe miagola e gratta una grata a terra... è allentata!'); } }
+      if (cat.meowT <= 0) { cat.meowT = 4; sfx('meow', cat.g.position); if (!goal.hinted) { goal.hinted = true; msg('Pepe miagola e gratta una grata a terra... è allentata!'); } }
       if (Math.hypot(P.pos.x - goal.x, P.pos.z - goal.z) < 2.2) { goal.found = true; msg('La grata si muove: un passaggio nelle fogne. [E] per entrare.'); }
     }
   } else {
@@ -731,13 +823,13 @@ function updateCat(dt) {
   let near = null, nd = 11;
   for (const m of monsters) { if (m.dead || m.fake) continue; const md = Math.hypot(m.g.position.x - g.position.x, m.g.position.z - g.position.z); if (md < nd) { nd = md; near = m; } }
   cat.body.scale.y = near ? 1.35 : 1; cat.tail.rotation.x = near ? -1.4 : -.5 + Math.sin(performance.now() / 500) * .2;
-  if (near) { g.rotation.y = Math.atan2(near.g.position.x - g.position.x, near.g.position.z - g.position.z); if (cat.hissT <= 0) { cat.hissT = 7; sfx('hiss'); near.flash = 1.2; msg(nd < 6 ? 'Pepe soffia! Qualcosa è vicinissimo!' : 'Pepe arruffa il pelo e soffia verso il buio...', 3); } }
+  if (near) { g.rotation.y = Math.atan2(near.g.position.x - g.position.x, near.g.position.z - g.position.z); if (cat.hissT <= 0) { cat.hissT = 7; sfx('hiss', cat.g.position); near.flash = 1.2; msg(nd < 6 ? 'Pepe soffia! Qualcosa è vicinissimo!' : 'Pepe arruffa il pelo e soffia verso il buio...', 3); } }
   $('catSt').textContent = near ? 'Pepe: in allarme' : goal ? 'Pepe: ha fiutato qualcosa' : 'Pepe: con te';
 }
 function petCat() {
   if (!cat.out) return; if (Math.hypot(cat.g.position.x - P.pos.x, cat.g.position.z - P.pos.z) > 2.6) { msg('Pepe è troppo lontano.', 2); return; }
   if (cat.petT > 0) { msg('Pepe fa le fusa, ma vuole stare tranquillo.', 2); return; }
-  cat.petT = 25; P.san = Math.min(100, P.san + 15); sfx('meow'); msg('Accarezzi Pepe. Le fusa ti calmano.');
+  cat.petT = 25; P.san = Math.min(100, P.san + 15); sfx('purr', cat.g.position); sfx('meow', cat.g.position); msg('Accarezzi Pepe. Le fusa ti calmano.');
 }
 
 function updateMonsters(dt) {
@@ -748,7 +840,7 @@ function updateMonsters(dt) {
     if (m.flash > 0) m.flash -= dt;
     m.mats.forEach(mt => mt.emissive.setHex(m.flash > 0 ? 0xa02020 : m.e0));
     const dP = Math.hypot(P.pos.x - g.position.x, P.pos.z - g.position.z);
-    if (m.fake) { if (dP < 4) { killMon(m, false); sfx('whisper'); continue; } m.tgt.set(P.pos.x, 0, P.pos.z); }
+    if (m.fake) { if (dP < 4) { killMon(m, false); sfx('whisper', g.position); continue; } m.tgt.set(P.pos.x, 0, P.pos.z); }
     if (m.stun > 0) { m.stun -= dt; continue; }
     if (m.kind === 'w') {
       if (!m.fake) {
@@ -769,7 +861,7 @@ function updateMonsters(dt) {
       g.position.y = Math.abs(Math.sin(m.ph * 3)) * .05; m.arms.forEach((a, i) => a.rotation.x = Math.sin(m.ph * 3 + i * 3) * .4 - (m.state === 'chase' ? .9 : 0)); m.tents.forEach((t, i) => t.rotation.z = Math.sin(m.ph * 2 + i) * .5);
       if (!m.fake && dP < 1.7 && !safe) { m.atk -= dt; if (m.atk <= 0) { m.atk = 1.4; hurtPlayer(12, 'w'); } }
       else m.atk = .5;
-      if (!m.fake && dP < 14 && Math.random() < dt * .15) sfx('whisper');
+      if (!m.fake && dP < 22 && Math.random() < dt * .15) sfx(Math.random() < .3 ? 'growl' : 'whisper', g.position);
     } else {
       // larva
       const tOn = P.torchOn && P.bat > 0; let flee = null;
@@ -796,7 +888,7 @@ function updateMonsters(dt) {
   }
   // allucinazioni
   if (P.san < 30) { fakeT -= dt; if (fakeT <= 0) { fakeT = rnd(12, 22); const a = P.yaw + rnd(-.6, .6); makeWhisperer(P.pos.x - Math.sin(a) * 12, P.pos.z - Math.cos(a) * 12, true); } }
-  if (P.san < 50) { whisperT -= dt; if (whisperT <= 0) { whisperT = rnd(5, 12); sfx('whisper'); const L = ['...Leo...', 'ascolta il seme...', 'papà non tornerà', 'spegni la luce...', 'Ph\'nglui... no. Non quelle parole.', 'perché corri?']; msg(L[Math.floor(Math.random() * L.length)], 2.5); } }
+  if (P.san < 50) { whisperT -= dt; if (whisperT <= 0) { whisperT = rnd(5, 12); sfx('whisper', { x: P.pos.x + rnd(-3, 3), z: P.pos.z + rnd(-3, 3) }); const L = ['...Leo...', 'ascolta il seme...', 'papà non tornerà', 'spegni la luce...', 'Ph\'nglui... no. Non quelle parole.', 'perché corri?']; msg(L[Math.floor(Math.random() * L.length)], 2.5); } }
 }
 
 function updateWorld(dt, t) {
@@ -843,7 +935,7 @@ function hud() {
 }
 
 function die() { if (dead) return; dead = true; document.exitPointerLock?.(); $('endT').textContent = 'Il buio ti ha preso'; $('endS').textContent = `Sei sopravvissuto fino alle ${fmt(gameMin)}. Creature abbattute: ${P.kills}.`; $('end').classList.remove('hide'); $('hud').classList.add('hide'); }
-function win() { if (dead) return; dead = true; document.exitPointerLock?.(); $('endT').textContent = "L'alba"; $('endS').textContent = `Il cielo si tinge di grigio e le creature tornano nel cratere. Tu e Pepe ce l'avete fatta. Creature abbattute: ${P.kills}. ${objN >= 4 ? 'Il biglietto di papà è nella tua tasca: lui è là fuori, e adesso tocca a te trovarlo.' : 'Di papà, nessuna traccia. Per ora.'}`; $('end').classList.remove('hide'); $('hud').classList.add('hide'); }
+function win() { if (dead) return; dead = true; document.exitPointerLock?.(); sfx('dawn'); $('endT').textContent = "L'alba"; $('endS').textContent = `Il cielo si tinge di grigio e le creature tornano nel cratere. Tu e Pepe ce l'avete fatta. Creature abbattute: ${P.kills}. ${objN >= 4 ? 'Il biglietto di papà è nella tua tasca: lui è là fuori, e adesso tocca a te trovarlo.' : 'Di papà, nessuna traccia. Per ora.'}`; $('end').classList.remove('hide'); $('hud').classList.add('hide'); }
 
 // ---------- loop ----------
 let last = performance.now();
@@ -854,7 +946,7 @@ function loop(now) {
     if (P.cd > 0) P.cd -= dt;
     if (phase === 'intro') introUpdate(dt); else if (phase === 'meteor') meteorUpdate(dt);
     else { gameMin += dt * 1.0; if (gameMin >= 1440 + 360) win(); }
-    updatePlayer(dt); updateCat(dt); if (phase === 'play') updateMonsters(dt);
+    updatePlayer(dt); updateCat(dt); updateAudio(dt); if (phase === 'play') updateMonsters(dt);
     hud();
   }
   updateWorld(dt, t);
