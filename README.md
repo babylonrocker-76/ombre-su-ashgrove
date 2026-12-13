@@ -33,11 +33,20 @@ docker run -d -p 8080:80 --name ombre-su-ashgrove ombre-su-ashgrove
 | E | interagire, raccogliere, leggere |
 | F | torcia |
 | Tab / I | zaino, ferite, documenti |
+| Q | cura rapida (usa l'oggetto giusto per la ferita peggiore) |
 | V | accarezzare Pepe (recupera sanità) |
 | G | lanciare un razzo |
 | M | mappa |
 | 1-4 | cambiare arma |
 | Invio | saltare l'intro |
+
+## Grafica e dinamiche
+
+- Post-processing con bloom, grana da pellicola, vignettatura e aberrazione cromatica che cresce quando la sanità mentale cala.
+- Ombre dinamiche della torcia, pioggia, nebbia bassa, strade bagnate e finestre illuminate che si spengono col blackout.
+- Bussola in alto con il rombo ◆ verso l'obiettivo e la distanza. Un cerchio al centro mostra quanto rumore fai. Le icone **?** e **!** sopra i mostri indicano se ti stanno cercando o inseguendo.
+- Suggerimenti contestuali la prima volta che servono. Colpi con schizzi di icore, hit-marker, scossone e indicatore della direzione del danno.
+- Eventi: la telefonata di papà, lo spavento nella scuola, un'ombra che attraversa la strada, l'allarme di un'auto, la radio della polizia. Alle 00:00, 02:00 e 04:00 il cratere pulsa e libera nuove creature.
 
 ## Struttura
 
@@ -45,6 +54,7 @@ docker run -d -p 8080:80 --name ombre-su-ashgrove ombre-su-ashgrove
 Dockerfile, nginx.conf, docker-compose.yml
 game/index.html            tutto il gioco (logica, grafica procedurale, audio sintetizzato)
 game/vendor/three.module.min.js   Three.js r160
+game/vendor/addons/               post-processing di Three.js (bloom, output)
 ```
 
 ## Audio
