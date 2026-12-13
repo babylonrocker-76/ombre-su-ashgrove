@@ -135,6 +135,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 {
 const $ = id => document.getElementById(id);
 const DEBUG = location.search.includes('debug');
@@ -225,17 +226,19 @@ function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.w
 const glowTex = canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.3, 'rgba(255,255,255,.5)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
 function glow(color, size) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.set(size, size, 1); return s; }
 
-// ---------- materiali PBR (texture procedurali originali: tools/gen_textures.py) ----------
-const TEXF = ['asphalt', 'concrete', 'brick', 'siding', 'shingles', 'wood', 'ground', 'bark', 'metal'];
+// ---------- materiali PBR ----------
+// texture fotografiche scansionate da Poly Haven (CC0, in assets/textures/ph) con la loro scala reale in metri;
+// fogliame, erba e la mappa di bagnato dell'asfalto sono procedurali originali (tools/gen_textures.py)
+const PHT = { asphalt: 3, concrete: 1.8, brick: 2, siding: 1.57, shingles: 1.5, wood: 1.7, ground: 3, bark: 1, metal: 1, burned: 1.5 };
 const IMG = {};
-await Promise.all([...TEXF.flatMap(n => ['_albedo.jpg', '_normal.jpg', '_orm.jpg'].map(s => n + s)), 'foliage.png', 'grass.png']
+await Promise.all([...Object.keys(PHT).flatMap(n => ['_albedo.jpg', '_normal.jpg', '_orm.jpg'].map(s => 'ph/' + n + s)), 'asphalt_orm.jpg', 'bark_normal.jpg', 'foliage.png', 'grass.png']
   .map(f => new THREE.ImageLoader().loadAsync('./assets/textures/' + f).then(img => { IMG[f] = img; })));
 const ANISO = Math.min(HI ? 8 : 4, renderer.capabilities.getMaxAnisotropy());
 const BASE = {};
 function ltex(file, srgb) { if (!BASE[file]) { const t = new THREE.Texture(IMG[file]); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; t.needsUpdate = true; BASE[file] = t; } return BASE[file]; }
 const tileTex = (file, srgb, tile) => { const t = ltex(file, srgb).clone(); t.repeat.set(1 / tile, 1 / tile); return t; };
 const PBRS = {};
-function pbrSet(name, tile) { const k = name + tile; if (!PBRS[k]) { const orm = tileTex(name + '_orm.jpg', false, tile); PBRS[k] = { map: tileTex(name + '_albedo.jpg', true, tile), normalMap: tileTex(name + '_normal.jpg', false, tile), roughnessMap: orm, aoMap: orm, metalnessMap: orm }; } return PBRS[k]; }
+function pbrSet(name, tile) { tile = PHT[name] || tile; const f = 'ph/' + name; const k = name + tile; if (!PBRS[k]) { const orm = tileTex(f + '_orm.jpg', false, tile); PBRS[k] = { map: tileTex(f + '_albedo.jpg', true, tile), normalMap: tileTex(f + '_normal.jpg', false, tile), roughnessMap: orm, aoMap: orm, metalnessMap: orm }; } return PBRS[k]; }
 function pbr(name, tile, o = {}) { const { ns = 1, env = 1, ...rest } = o; const m = new THREE.MeshStandardMaterial({ ...pbrSet(name, tile), roughness: 1, metalness: name === 'metal' ? 1 : 0, ...rest }); m.normalScale.set(ns, ns); return regEnv(m, env); }
 // UV in metri: una texture con tile T si ripete ogni T metri su qualsiasi superficie
 function boxUV(geo, w, h, d) { const uv = geo.attributes.uv; const S = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) { const k = f * 4 + i; uv.setXY(k, uv.getX(k) * S[f][0], uv.getY(k) * S[f][1]); } return geo; }
@@ -252,7 +255,7 @@ function box(x, y, z, w, h, d, mat, collide = true) {
 }
 const ground = new THREE.Mesh(planeUV(new THREE.PlaneGeometry(600, 600), 600, 600), pbr('ground', 5, { env: .4 }));
 ground.rotation.x = -Math.PI / 2; scene.add(ground);
-const asphaltMat = pbr('asphalt', 9, { env: .8 });
+const asphaltMat = pbr('asphalt', 3, { env: .9, color: 0x8a8a8a }); asphaltMat.roughnessMap = tileTex('asphalt_orm.jpg', false, 9); asphaltMat.metalnessMap = null;
 const lineMat = new THREE.MeshStandardMaterial({ color: 0xfff0b8, roughness: .55, map: tileTex('concrete_albedo.jpg', true, 2), polygonOffset: true, polygonOffsetFactor: -2 });
 function road(x, z, w, d) {
   const m = new THREE.Mesh(planeUV(new THREE.PlaneGeometry(w, d), w, d), asphaltMat);
@@ -305,7 +308,7 @@ function gableRoof(x, z, w, d, h, mat, endMat) {
 const shingleMat = pbr('shingles', 2.2, { side: THREE.DoubleSide });
 function building(key, o) {
   const { x, z, w, d, h = 5, door, name, col } = o; const t = .4, dw = 2.6, dh = 2.8; const house = !name;
-  const mat = house ? pbr('siding', 3, { color: tint(col, 1.9), ns: 1.2 }) : pbr('brick', 3, { color: tint(col, 2.1), ns: 1.4 });
+  const mat = house ? pbr('siding', 3, { color: new THREE.Color(1, 1, 1).lerp(tint(col, 2.2), .55).multiplyScalar(1.5) }) : pbr('brick', 3, { color: new THREE.Color(1, 1, 1).lerp(tint(col, 2), .3) });
   if (house) mat.side = THREE.DoubleSide;
   const sides = { n: [x, z - d / 2, w, true], s: [x, z + d / 2, w, true], w: [x - w / 2, z, d, false], e: [x + w / 2, z, d, false] };
   const nrm = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
@@ -376,9 +379,30 @@ box(20, .5, -78, 6, 1, 1, furn); // bancone armeria
 const gDoorMat = pbr('metal', 2, { color: 0x8890a0 });
 const gunDoor = box(buildings.guns.door.x, 1.4, buildings.guns.door.z, 2.6, 2.8, .25, gDoorMat);
 
+// ---------- oggetti fotorealistici (modelli glTF di Poly Haven, CC0) ----------
+const gltfL = new GLTFLoader(), MODELS = {};
+await Promise.all(['street_lamp_01', 'fire_hydrant', 'metal_trash_can', 'painted_wooden_bench', 'trashbag', 'Barrel_01', 'concrete_road_barrier', 'covered_car', 'boulder_01', 'dead_tree_trunk']
+  .map(n => gltfL.loadAsync(`./assets/models/${n}/${n}.gltf`).then(g => { MODELS[n] = g.scene; }).catch(e => console.warn('modello non caricato', n, e))));
+// prende un modello (o solo i nodi che contengono `pick`), lo centra con la base a terra
+function model(name, pick) {
+  const src = MODELS[name]; if (!src) return null;
+  const root = new THREE.Group(); const sc = src.clone(true);
+  if (pick) { const keep = []; sc.traverse(o => { if (o.isMesh && (o.name + (o.parent && o.parent.name)).includes(pick)) keep.push(o); }); sc.updateMatrixWorld(true); keep.forEach(o => { const m = o.clone(); o.matrixWorld.decompose(m.position, m.quaternion, m.scale); root.add(m); }); }
+  else root.add(sc);
+  const b = new THREE.Box3().setFromObject(root), c = b.getCenter(new THREE.Vector3());
+  root.children.forEach(ch => { ch.position.x -= c.x; ch.position.z -= c.z; ch.position.y -= b.min.y; });
+  const g = new THREE.Group(); g.add(root);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; regEnv(o.material, .8); } });
+  return g;
+}
+function place(name, pick, x, z, ry = 0, s = 1, collide = true) {
+  const t = model(name, pick); if (!t) return null; t.position.set(x, 0, z); t.rotation.y = ry; t.scale.setScalar(s); scene.add(t);
+  if (collide) { const b = new THREE.Box3().setFromObject(t); colliders.push({ x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z }); }
+  return t;
+}
 // lampioni: palo in ghisa, braccio, fanale, cono di luce nella pioggia e pozza di luce a terra
 const lampOn = new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffd080, emissiveIntensity: 2 });
-const poleMat = pbr('metal', 1.5, { color: 0x6a6e72, env: 1.2 });
+const poleMat = pbr('metal', 1.5, { color: 0x3a3e42, env: 1.2 });
 const streetLights = [], lampFx = [];
 const coneMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { op: { value: .11 } },
   vertexShader: 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
@@ -388,15 +412,23 @@ const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, d
 const poleGeo = mergeGeometries([new THREE.CylinderGeometry(.06, .11, 5.2, 10).translate(0, 2.6, 0), new THREE.CylinderGeometry(.2, .24, .5, 10).translate(0, .25, 0), new THREE.CylinderGeometry(.14, .14, .1, 10).translate(0, .55, 0)]);
 const armGeo = new THREE.CylinderGeometry(.035, .045, 1.1, 6).rotateZ(Math.PI / 2 - .15).translate(-.5, 5.1, 0);
 const headGeo = new RoundedBoxGeometry(.7, .18, .38, 2, .06), lensGeo = new THREE.BoxGeometry(.56, .03, .28);
+// modello fotorealistico del lampione: misura dove sta la lampadina e orienta il braccio verso la strada
+let LAMP = null;
+{ const t = model('street_lamp_01'); if (t) { const b0 = new THREE.Box3().setFromObject(t); const k = 5.4 / (b0.max.y - b0.min.y); t.scale.setScalar(k); t.updateMatrixWorld(true);
+    let bulb = null; t.traverse(o => { if (o.isMesh && /bulb|glass/.test(o.material.name)) { const bb = new THREE.Box3().setFromObject(o); bulb = bulb ? bulb.union(bb) : bb; if (/bulb/.test(o.material.name)) { o.material = lampOn; o.castShadow = false; } else o.castShadow = false; } });
+    const bp = bulb ? bulb.getCenter(new THREE.Vector3()) : new THREE.Vector3(0, 5, 0); LAMP = { t, bp, ang: Math.atan2(bp.z, bp.x) }; } }
 for (let z = 50; z >= -95; z -= 22) for (const s of [-1, 1]) {
   const x = s * 7.2; const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = s > 0 ? 0 : Math.PI; scene.add(g);
-  g.add(new THREE.Mesh(poleGeo, poleMat), new THREE.Mesh(armGeo, poleMat));
-  const head = new THREE.Mesh(headGeo, poleMat); head.position.set(-1.05, 5.02, 0); g.add(head);
-  const lens = new THREE.Mesh(lensGeo, lampOn); lens.position.set(-1.05, 4.92, 0); g.add(lens);
-  const cone = new THREE.Mesh(new THREE.CylinderGeometry(.25, 2.6, 4.8, 20, 1, true), coneMat); cone.position.set(-1.05, 2.5, 0); g.add(cone);
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), poolMat); pool.rotation.x = -Math.PI / 2; pool.position.set(-1.05, .035, 0); g.add(pool);
+  let hx = -1.05, hy = 4.92;
+  if (LAMP) { const m = LAMP.t.clone(); const reach = Math.hypot(LAMP.bp.x, LAMP.bp.z); m.rotation.y = LAMP.ang - Math.PI; m.position.x = 0; g.add(m); hx = -reach; hy = LAMP.bp.y - .1;
+    const gl = glow(0xffc880, 1.6); gl.position.set(hx, hy, 0); g.add(gl); lampFx.push(gl); }
+  else { g.add(new THREE.Mesh(poleGeo, poleMat), new THREE.Mesh(armGeo, poleMat));
+    const head = new THREE.Mesh(headGeo, poleMat); head.position.set(-1.05, 5.02, 0); g.add(head);
+    const lens = new THREE.Mesh(lensGeo, lampOn); lens.position.set(-1.05, 4.92, 0); g.add(lens); }
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(.25, 2.6, hy, 20, 1, true), coneMat); cone.position.set(hx, hy / 2, 0); g.add(cone);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), poolMat); pool.rotation.x = -Math.PI / 2; pool.position.set(hx, .035, 0); g.add(pool);
   cone.castShadow = pool.castShadow = false; cone.userData.noShadow = pool.userData.noShadow = true; lampFx.push(cone, pool);
-  if (z > 0 && z < 45 && streetLights.length < 4) { const l = new THREE.PointLight(0xffc880, 30, 20, 1.2); l.position.set(x - s * 1.05, 4.8, z); scene.add(l); streetLights.push(l); }
+  if (z > 0 && z < 45 && streetLights.length < 4) { const l = new THREE.PointLight(0xffc880, 30, 20, 1.2); l.position.set(x + s * hx, hy - .1, z); scene.add(l); streetLights.push(l); }
 }
 
 // alberi: tronco con corteccia, rami e chiome di foglie (4 varianti, poi ruotate e scalate)
@@ -432,8 +464,8 @@ for (let i = 0; i < 30; i++) { const a = rnd(0, Math.PI * 2), r = rnd(13, 24); t
 for (let i = 0; i < 26; i++) { const x = rnd(-100, 100), z = rnd(-100, 70); if (Math.abs(x) < 12 || Math.abs(z - 10) < 8 || Math.abs(z + 55) < 8) continue; if (colliders.some(c => x > c.x0 - 3 && x < c.x1 + 3 && z > c.z0 - 3 && z < c.z1 + 3)) continue; tree(x, z); }
 const CR = { x: 48, z: 34 };
 const crater = new THREE.Group(); crater.visible = false; scene.add(crater);
-const rockMat = pbr('concrete', 1.5, { color: 0x4a4038, ns: 2.5, flatShading: true });
-const scorch = new THREE.Mesh(planeUV(new THREE.CircleGeometry(8, 32), 16, 16), pbr('ground', 4, { color: 0x262018, ns: 2 })); scorch.rotation.x = -Math.PI / 2; scorch.position.set(CR.x, .05, CR.z); crater.add(scorch);
+const rockMat = pbr('burned', 1.5, { color: 0x8a8078, ns: 2, flatShading: true });
+const scorch = new THREE.Mesh(planeUV(new THREE.CircleGeometry(8, 32), 16, 16), pbr('burned', 4, { color: 0x6a6058, ns: 1.5 })); scorch.rotation.x = -Math.PI / 2; scorch.position.set(CR.x, .05, CR.z); crater.add(scorch);
 for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rnd(.5, 1.1), 1), rockMat); r.position.set(CR.x + Math.cos(a) * 6, .3, CR.z + Math.sin(a) * 6); crater.add(r); }
 const meteorMat = new THREE.MeshStandardMaterial({ color: 0x113322, emissive: 0x3cff7a, emissiveIntensity: .9, roughness: .4 });
 const meteor = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4, 0), meteorMat); scene.add(meteor); meteor.visible = false;
@@ -464,6 +496,18 @@ const carLight = new THREE.PointLight(0xff2020, 0, 16, 1); carLight.position.set
 colliders.push({ x0: 36.5, x1: 39.5, z0: 24, z1: 28 });
 // altre auto
 [[-3, -30, 0], [3, -70, 0], [-40, 6.5, Math.PI / 2], [60, 13, Math.PI / 2]].forEach(([x, z, r], i) => { const g = makeCar([0x5a1a1a, 0x1a3050, 0x3a3a30, 0x4a4a4a][i]); g.position.set(x, 0, z); g.rotation.y = r; scene.add(g); const hw = r ? 2.1 : 1, hd = r ? 1 : 2.1; colliders.push({ x0: x - hw, x1: x + hw, z0: z - hd, z1: z + hd }); });
+
+// ---------- oggetti fotorealistici (posizionamento) ----------
+// idranti, bidoni, sacchi, barili, panchine
+[[-6.2, -22], [6.2, 36], [-6.2, -70]].forEach(([x, z]) => place('fire_hydrant', 'aged', x, z, rnd(0, 6)));
+[[17, -16.6, 0], [-9, 23.6, Math.PI / 2], [-8.5, -15.6, Math.PI / 2], [10, -66, 0]].forEach(([x, z, r]) => { place('metal_trash_can', 'rust', x, z, r); for (let i = 0; i < 3; i++) { const sd = Math.random() < .5 ? -1 : 1; place('trashbag', null, x + (r ? rnd(-.4, .4) : sd * rnd(1.3, 1.7)), z + (r ? sd * rnd(1.3, 1.7) : rnd(-.4, .4)), rnd(0, 6), rnd(.8, 1.1), false); } });
+[[-12.4, -68.6], [-11.6, -69.6], [24, -66]].forEach(([x, z]) => place('Barrel_01', null, x, z, rnd(0, 6)));
+[[40, 22, .4], [56, 46, 2.2], [34, 40, -1]].forEach(([x, z, r]) => place('painted_wooden_bench', null, x, z, r));
+[[3, -40, Math.PI / 2], [-2.6, -40, Math.PI / 2], [30, 6.5, 0]].forEach(([x, z, r]) => place('concrete_road_barrier', null, x, z, r));
+place('covered_car', 'covered_car', -2.6, -84, 0);
+[[58, 28, .3], [36, 46, 2]].forEach(([x, z, r]) => place('dead_tree_trunk', null, x, z, r, 1, false));
+// massi bruciati attorno al cratere (visibili dopo l'impatto)
+[[CR.x + 7, CR.z + 2, 1.1], [CR.x - 5, CR.z + 6, .8], [CR.x - 3, CR.z - 7, 1]].forEach(([x, z, s]) => { const b = model('boulder_01'); if (!b) return; b.position.set(x, -.4, z); b.scale.setScalar(s); b.rotation.y = rnd(0, 6); b.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setHex(0x5a4e46); } }); crater.add(b); });
 
 // erba alta a ciuffi (instanced) lontano da strade ed edifici
 if (!LO) {
@@ -625,43 +669,91 @@ const cat = makeCat();
 
 // ---------- mostri ----------
 const monsters = [];
+// ---------- creature dal meteorite (stile lovecraftiano) ----------
+// pelle viscida e semitrasparente, venata di icore verde luminescente che pulsa
 const skinN = ltex('bark_normal.jpg', false).clone(); skinN.repeat.set(3, 2);
-const wMat = regEnv(new THREE.MeshStandardMaterial({ color: 0x4f5c4c, roughness: .42, metalness: .1, emissive: 0x081008, normalMap: skinN, normalScale: new THREE.Vector2(1.6, 1.6) }), 1.4);
-const mouthMat = new THREE.MeshStandardMaterial({ color: 0x102010, emissive: 0x4dff88, emissiveIntensity: 1.2 });
-function capsule(r, l, mat, x, y, z) { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 3, 7), mat); m.position.set(x, y, z); return m; }
-function tentacle(mat, n, r0, segL) { const root = new THREE.Group(); let par = root; const segs = []; for (let i = 0; i < n; i++) { const sg = new THREE.Group(); sg.position.y = i ? -segL : 0; const r = r0 * (1 - i / (n + 1)); const m = capsule(r, segL * .7, mat, 0, -segL / 2, 0); sg.add(m); par.add(sg); segs.push(sg); par = sg; } return { root, segs }; }
+const veinTex = canvasTex(512, 512, g => {
+  g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512); g.lineCap = 'round';
+  const branch = (x, y, a, w, n) => { for (let i = 0; i < n; i++) { const nx = x + Math.cos(a) * 14, ny = y + Math.sin(a) * 14; g.strokeStyle = `rgba(120,255,160,${.25 + w * .25})`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; a += rnd(-.5, .5); if (Math.random() < .12 && w > .8) branch(x, y, a + rnd(-1.2, 1.2), w * .6, n - i); w *= .97; } };
+  for (let i = 0; i < 26; i++) branch(rnd(0, 512), rnd(0, 512), rnd(0, 6.28), rnd(1.5, 3.5), 30);
+  for (let i = 0; i < 70; i++) { const x = rnd(0, 512), y = rnd(0, 512), r = rnd(2, 6); const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(180,255,190,.9)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+}); veinTex.wrapS = veinTex.wrapT = THREE.RepeatWrapping; veinTex.repeat.set(2, 2);
+const fleshTex = canvasTex(512, 512, g => {
+  g.fillStyle = '#3e4a40'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2500; i++) { const v = rnd(-30, 30); g.fillStyle = `rgba(${60 + v},${70 + v},${58 + v},.25)`; const r = rnd(2, 14); g.beginPath(); g.arc(rnd(0, 512), rnd(0, 512), r, 0, 7); g.fill(); }
+  for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(${rnd(60, 110)},${rnd(20, 40)},${rnd(30, 50)},.25)`; g.beginPath(); g.arc(rnd(0, 512), rnd(0, 512), rnd(6, 26), 0, 7); g.fill(); }
+}); fleshTex.wrapS = fleshTex.wrapT = THREE.RepeatWrapping; fleshTex.repeat.set(2, 2);
+const wMat = regEnv(new THREE.MeshPhysicalMaterial({ map: fleshTex, color: 0x9aa494, roughness: .32, metalness: 0, clearcoat: .8, clearcoatRoughness: .25, sheen: .3, sheenColor: new THREE.Color(0x4dbf7a),
+  emissive: 0x3dff7a, emissiveMap: veinTex, emissiveIntensity: .55, normalMap: skinN, normalScale: new THREE.Vector2(1.8, 1.8) }), 1.4);
+const mouthMat = new THREE.MeshStandardMaterial({ color: 0x0a1a0e, emissive: 0x2dbf5a, emissiveIntensity: .7, roughness: .2 });
+const toothMat = new THREE.MeshPhysicalMaterial({ color: 0xd8d2b0, roughness: .3, clearcoat: 1 });
+const gumMat = new THREE.MeshPhysicalMaterial({ color: 0x5a1a22, roughness: .25, clearcoat: 1, emissive: 0x200508 });
+// deforma una geometria in modo organico (gonfiori, nodi, asimmetrie)
+function organic(geo, amp = .02, fq = 9, seed = rnd(0, 100)) { const p = geo.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = Math.sin(v.x * fq + seed) * Math.sin(v.y * fq * 1.3 + seed * 2) * Math.sin(v.z * fq * .9 + seed * 3); const len = v.length() || 1; v.multiplyScalar(1 + n * amp / len); p.setXYZ(i, v.x, v.y, v.z); } geo.computeVertexNormals(); return geo; }
+const _d = new THREE.Object3D();
+function bake(parts, mat) { const gs = parts.map(([geo, pos, rot]) => { _d.position.copy(pos); _d.rotation.copy(rot || new THREE.Euler()); _d.scale.set(1, 1, 1); _d.updateMatrix(); return geo.applyMatrix4(_d.matrix); }); return new THREE.Mesh(mergeGeometries(gs), mat); }
+const V = (x, y, z) => new THREE.Vector3(x, y, z), E = (x, y, z) => new THREE.Euler(x, y, z);
+function capsule(r, l, mat, x, y, z) { const m = new THREE.Mesh(organic(new THREE.CapsuleGeometry(r, l, 6, 12), r * .25, 14), mat); m.position.set(x, y, z); return m; }
+function tentacle(mat, n, r0, segL) { const root = new THREE.Group(); let par = root; const segs = []; for (let i = 0; i < n; i++) { const sg = new THREE.Group(); sg.position.y = i ? -segL : 0; const r = r0 * (1 - i / (n + 1)); const m = capsule(r, segL, mat, 0, -segL / 2, 0); sg.add(m);
+  if (i % 2 === 1 && r > .03) for (let k = 0; k < 1; k++) { const su = new THREE.Mesh(new THREE.TorusGeometry(r * .35, r * .12, 5, 10), gumMat); su.position.set(0, -segL * (.3 + k * .35), r * .9); sg.add(su); } // ventose
+  par.add(sg); segs.push(sg); par = sg; } return { root, segs }; }
+// "Sussurrante": figura umanoide troppo alta e scheletrica, curva in avanti, senza occhi.
+// La testa si apre come un fiore di carne con anelli di denti e una gola che brilla; tentacoli dal viso e dalla schiena.
 function makeWhisperer(x, z, fake = false) {
-  const g = new THREE.Group();
+  const g = new THREE.Group(); const body = new THREE.Group(); g.add(body); body.rotation.x = .28; // ingobbito
   const mat = fake ? new THREE.MeshStandardMaterial({ color: 0x223322, transparent: true, opacity: .5 }) : wMat.clone();
-  const torso = capsule(.24, .8, mat, 0, 1.2, 0); torso.scale.z = .7; torso.rotation.x = .18; g.add(torso);
-  g.add(capsule(.19, .15, mat, 0, .7, 0));
-  const legs = []; for (const s of [-1, 1]) { const l = capsule(.075, .55, mat, s * .12, .35, 0); g.add(l); legs.push(l); }
-  const neck = capsule(.07, .3, mat, 0, 1.72, .1); neck.rotation.x = .6; g.add(neck);
-  const head = new THREE.Group(); head.position.set(0, 1.95, .2); g.add(head);
-  const sk = new THREE.Mesh(new THREE.SphereGeometry(.19, 10, 10), mat); sk.scale.set(.9, 1.45, 1.05); head.add(sk);
-  const jaws = []; for (const s of [-1, 1]) { const j = new THREE.Mesh(new THREE.SphereGeometry(.1, 6, 6, 0, Math.PI), mat); j.scale.set(.6, 2.2, .6); j.position.set(s * .05, -.02, .14); j.rotation.y = s * Math.PI / 2; head.add(j); jaws.push(j); }
-  const mo = new THREE.Mesh(new THREE.BoxGeometry(.04, .34, .03), mouthMat); mo.position.set(0, -.02, .17); head.add(mo);
+  // bacino, busto scavato con costole e spina dorsale
+  body.add(capsule(.17, .12, mat, 0, .98, 0));
+  const torso = capsule(.2, .7, mat, 0, 1.5, 0); torso.scale.set(1.05, 1, .62); body.add(torso);
+  const belly = capsule(.11, .25, mat, 0, 1.18, .02); belly.scale.z = .7; body.add(belly); // ventre risucchiato
+  { const P = []; for (let i = 0; i < 6; i++) P.push([new THREE.TorusGeometry(.19 - i * .006, .016, 6, 18, Math.PI * 1.15).scale(1, .66, 1), V(0, 1.42 + i * .07, .02), E(Math.PI / 2 + .25, 0, Math.PI * .925)]);
+    for (let i = 0; i < 9; i++) P.push([new THREE.ConeGeometry(.03, .09, 5), V(0, 1.05 + i * .11, -.13), E(-1.9, 0, 0)]); body.add(bake(P, mat)); } // costole e vertebre
+  // gambe a ginocchio rovesciato
+  const legs = []; for (const s of [-1, 1]) { const hip = new THREE.Group(); hip.position.set(s * .12, .95, 0); g.add(hip);
+    const th = capsule(.07, .38, mat, 0, -.2, .1); th.rotation.x = -.45; hip.add(th);
+    const kn = new THREE.Group(); kn.position.set(0, -.4, .2); hip.add(kn); const sh = capsule(.05, .42, mat, 0, -.24, -.08); sh.rotation.x = .38; kn.add(sh);
+    const ft = capsule(.04, .16, mat, 0, -.47, .02); ft.rotation.x = Math.PI / 2; kn.add(ft); legs.push(hip); }
+  // collo lungo e testa senza occhi
+  const neck = capsule(.055, .28, mat, 0, 1.98, .08); neck.rotation.x = .7; body.add(neck);
+  const head = new THREE.Group(); head.position.set(0, 2.13, .24); body.add(head);
+  const sk = new THREE.Mesh(organic(new THREE.SphereGeometry(.17, 20, 16), .03, 12), mat); sk.scale.set(.8, 1.3, 1); sk.position.z = -.1; head.add(sk);
+  const throat = new THREE.Mesh(new THREE.SphereGeometry(.09, 12, 10), mouthMat); throat.position.set(0, -.02, .02); throat.scale.set(.8, 1.2, .6); head.add(throat);
+  // la "faccia" è fatta di petali che si spalancano: due gruppi per lato (ruotano sull'asse z come mascelle)
+  const jaws = []; for (const s of [-1, 1]) { const jw = new THREE.Group(); jw.position.set(0, 0, .1); head.add(jw);
+    for (const up of [-1, 1]) { const pt = new THREE.Mesh(organic(new THREE.SphereGeometry(.15, 14, 10, 0, Math.PI * .5, 0, Math.PI), .025, 10), mat); pt.material = mat; pt.scale.set(.7, 1.4, 1.1); pt.rotation.set(0, s > 0 ? -Math.PI * .25 : Math.PI * .75, up * .25); jw.add(pt);
+      jw.add(bake(Array.from({ length: 7 }, (_, k) => { const a = -1.2 + k * .4; return [new THREE.ConeGeometry(.008, rnd(.03, .055), 5), V(s * .035, Math.sin(a) * .13 * up, .05 + Math.cos(a) * .015), E(0, 0, s * Math.PI / 2)]; }), toothMat)); }
+    jaws.push(jw); }
+  // anello interno di denti nella gola
+  head.add(bake(Array.from({ length: 12 }, (_, k) => { const a = k / 12 * Math.PI * 2; return [new THREE.ConeGeometry(.007, .04, 4), V(Math.cos(a) * .05, Math.sin(a) * .07 - .02, .1), E(-Math.PI / 2 - Math.sin(a) * .9, 0, -Math.cos(a) * .9)]; }), toothMat));
+  // braccia lunghissime che arrivano alle ginocchia, dita a tre falangi con artigli
   const arms = []; for (const s of [-1, 1]) {
-    const sh = new THREE.Group(); sh.position.set(s * .3, 1.55, 0); g.add(sh);
-    sh.add(capsule(.06, .5, mat, 0, -.3, 0)); const fa = new THREE.Group(); fa.position.y = -.6; sh.add(fa); fa.add(capsule(.05, .55, mat, 0, -.3, 0));
-    for (let f = 0; f < 3; f++) { const fg = new THREE.Mesh(new THREE.CylinderGeometry(.008, .02, .32, 4), mat); fg.position.set((f - 1) * .035, -.72, .02); fa.add(fg); }
-    sh.rotation.z = s * .1; arms.push(sh);
+    const sh = new THREE.Group(); sh.position.set(s * .27, 1.82, .02); body.add(sh);
+    sh.add(capsule(.05, .58, mat, 0, -.33, 0)); const el = new THREE.Mesh(new THREE.SphereGeometry(.055, 10, 8), mat); el.position.y = -.68; sh.add(el);
+    const fa = new THREE.Group(); fa.position.y = -.68; sh.add(fa); fa.add(capsule(.038, .62, mat, 0, -.35, 0));
+    const hd = new THREE.Group(); hd.position.y = -.72; fa.add(hd); hd.add(capsule(.04, .06, mat, 0, -.05, 0));
+    { const F = [], C = []; for (let f = 0; f < 4; f++) { const fx = (f - 1.5) * .028, sp = (f - 1.5) * .05; F.push([new THREE.CapsuleGeometry(.011, .1, 4, 8), V(fx + sp, -.16, .01), E(.1, 0, sp * 2)], [new THREE.CapsuleGeometry(.009, .09, 4, 8), V(fx + sp * 2.2, -.28, .04), E(.35, 0, sp * 2)]); C.push([new THREE.ConeGeometry(.008, .07, 5), V(fx + sp * 3, -.36, .07), E(Math.PI + .45, 0, sp * 2)]); }
+      hd.add(bake(F, mat), bake(C, toothMat)); }
+    sh.rotation.z = s * .12; arms.push(sh);
   }
-  const tents = []; for (let i = 0; i < 5; i++) { const t = tentacle(mat, 6, .05, .2); t.root.position.set(rnd(-.18, .18), 1.25 + rnd(-.1, .4), -.18); t.root.rotation.x = -2 + rnd(-.4, .4); t.root.rotation.z = rnd(-.6, .6); g.add(t.root); tents.push(t); }
-  g.position.set(x, 0, z); scene.add(g); shadowize(g);
-  const mo2 = { kind: 'w', g, arms, tents, legs, jaws, hp: 60, fake, spd: rnd(1.3, 1.7), state: 'wander', tgt: new THREE.Vector3(x, 0, z), t: 0, atk: 0, stun: 0, ph: rnd(0, 6), last: new THREE.Vector3(x, 0, z), stuck: 0, flash: 0, mats: [mat], e0: mat.emissive.getHex() };
+  // tentacoli: un fascio dal mento che penzola, altri dalla schiena che si agitano
+  const tents = [];
+  for (let i = 0; i < 5; i++) { const t = tentacle(mat, 5, .022, .11); t.root.position.set((i - 2) * .028, -.17, .07); t.root.rotation.x = .2; head.add(t.root); tents.push(t); }
+  for (let i = 0; i < 4; i++) { const t = tentacle(mat, 8, .04, .2); t.root.position.set((i - 1.5) * .09, 1.78 - Math.abs(i - 1.5) * .06, -.1); t.root.rotation.x = .7 + rnd(-.15, .15); t.root.rotation.z = (i - 1.5) * .25; body.add(t.root); tents.push(t); }
+  g.scale.setScalar(rnd(.95, 1.1)); g.position.set(x, 0, z); scene.add(g); shadowize(g);
+  const mo2 = { kind: 'w', g, body, head, arms, tents, legs, jaws, hp: 60, fake, spd: rnd(1.3, 1.7), state: 'wander', tgt: new THREE.Vector3(x, 0, z), t: 0, atk: 0, stun: 0, ph: rnd(0, 6), last: new THREE.Vector3(x, 0, z), stuck: 0, flash: 0, mats: [mat], e0: mat.emissive.getHex(), twitch: 0 };
   g.traverse(o => o.userData.mon = mo2); monsters.push(mo2); if (!fake) addIcon(mo2); return mo2;
 }
 function makeLarva(x, z) {
   const g = new THREE.Group();
   const coreM = new THREE.MeshStandardMaterial({ color: 0x2a5a3a, emissive: 0x6dff9a, emissiveIntensity: 1.6 });
   const core = new THREE.Mesh(new THREE.IcosahedronGeometry(.22, 1), coreM); g.add(core);
-  const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(.4, 2), new THREE.MeshStandardMaterial({ color: 0x3a7a5a, emissive: 0x1a5a30, transparent: true, opacity: .45, roughness: .2 })); g.add(shell);
+  const shell = new THREE.Mesh(organic(new THREE.IcosahedronGeometry(.4, 4), .05, 11), regEnv(new THREE.MeshPhysicalMaterial({ color: 0x3a7a5a, emissive: 0x1a5a30, emissiveMap: veinTex, emissiveIntensity: 2, transparent: true, opacity: .55, roughness: .1, clearcoat: 1 }), 1.5)); g.add(shell);
   const eyeM = new THREE.MeshBasicMaterial({ color: 0x050505 });
-  for (let i = 0; i < 7; i++) { const e = new THREE.Mesh(new THREE.SphereGeometry(rnd(.03, .06), 6, 6), eyeM); const v = new THREE.Vector3(rnd(-1, 1), rnd(-.3, 1), rnd(-1, 1)).normalize().multiplyScalar(.38); e.position.copy(v); shell.add(e); }
+  const scl = new THREE.MeshPhysicalMaterial({ color: 0xd8d8b8, roughness: .1, clearcoat: 1, emissive: 0x202010 }), iris = new THREE.MeshBasicMaterial({ color: 0x9a6a10 });
+  for (let i = 0; i < 13; i++) { const r = rnd(.025, .07); const e = new THREE.Group(); e.add(new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), scl)); const ir = new THREE.Mesh(new THREE.CircleGeometry(r * .55, 14), iris); ir.position.z = r * .98; e.add(ir); const pu = new THREE.Mesh(new THREE.CircleGeometry(r * .3, 10), eyeM); pu.scale.x = .35; pu.position.z = r * 1.0; e.add(pu); const v = new THREE.Vector3(rnd(-1, 1), rnd(-.3, 1), rnd(-1, 1)).normalize().multiplyScalar(.37); e.position.copy(v); e.lookAt(v.clone().multiplyScalar(3).add(new THREE.Vector3(rnd(-.5, .5), rnd(-.5, .5), rnd(-.5, .5)))); shell.add(e); }
   g.add(glow(0x6dff9a, 1.6));
-  const tm = new THREE.MeshStandardMaterial({ color: 0x3a7a4a, emissive: 0x1f7a3f });
-  const tents = []; for (let i = 0; i < 5; i++) { const t = tentacle(tm, 5, .035, .2); t.root.position.set(Math.cos(i * 1.26) * .2, -.25, Math.sin(i * 1.26) * .2); g.add(t.root); tents.push(t); }
+  const tm = new THREE.MeshPhysicalMaterial({ color: 0x3a6a4a, emissive: 0x1f7a3f, emissiveMap: veinTex, emissiveIntensity: 1.5, roughness: .25, clearcoat: 1 });
+  const tents = []; for (let i = 0; i < 9; i++) { const t = tentacle(tm, 7, .03, .18); t.root.position.set(Math.cos(i * .7) * .22, -.25, Math.sin(i * .7) * .22); g.add(t.root); tents.push(t); }
   g.position.set(x, 1.8, z); scene.add(g);
   const m = { kind: 'l', g, shell, tents, hp: 22, spd: 2.3, ph: rnd(0, 6), tgt: new THREE.Vector3(x, 0, z), t: 0, stun: 0, flash: 0, mats: [coreM], e0: 0x6dff9a };
   g.traverse(o => o.userData.mon = m); monsters.push(m); return m;
@@ -1096,7 +1188,12 @@ function updateMonsters(dt) {
       const before = g.position.clone(); collide(g.position, .4);
       if (d > .8 && m.stuck <= 0 && before.distanceTo(g.position) > spd * dt * .6) { m.stuck = 1; m.sideA = rnd(0, 6.28); }
       // animazione
-      g.position.y = Math.abs(Math.sin(m.ph * 3)) * .05; m.arms.forEach((a, i) => a.rotation.x = Math.sin(m.ph * 3 + i * 3) * .4 - (m.state === 'chase' ? 1.1 : 0)); m.legs.forEach((l, i) => l.rotation.x = Math.sin(m.ph * 3 + i * Math.PI) * .5); m.tents.forEach((t, i) => t.segs.forEach((sg, k) => { sg.rotation.x = Math.sin(m.ph * 2.5 + i + k * .7) * .35; sg.rotation.z = Math.cos(m.ph * 1.8 + i * 2 + k * .5) * .25; })); const op = m.state === 'chase' || dP < 4 ? .5 + Math.sin(m.ph * 9) * .15 : .05; m.jaws[0].rotation.z = op; m.jaws[1].rotation.z = -op;
+      g.position.y = Math.abs(Math.sin(m.ph * 3)) * .05; const ch = m.state === 'chase';
+      m.arms.forEach((a, i) => { a.rotation.x = Math.sin(m.ph * 3 + i * 3) * .3 - (ch ? .9 + Math.sin(m.ph * 11 + i) * .25 : 0); a.children[2].rotation.x = -.2 - (ch ? .5 : 0) + Math.sin(m.ph * 2 + i) * .15; }); m.legs.forEach((l, i) => l.rotation.x = Math.sin(m.ph * 3 + i * Math.PI) * .45);
+      // scatti innaturali della testa: resta ferma, poi si gira di colpo come se ascoltasse
+      m.twitch -= dt; if (m.twitch <= 0) { m.twitch = rnd(.4, 2.2); m.hx = rnd(-.5, .5); m.hz = rnd(-.6, .6); } if (m.head) { m.head.rotation.x += ((m.hx || 0) - m.head.rotation.x) * Math.min(1, dt * 25); m.head.rotation.z += ((m.hz || 0) - m.head.rotation.z) * Math.min(1, dt * 25); }
+      if (m.body) m.body.rotation.x = .28 + (ch ? .25 : 0) + Math.sin(m.ph * 1.3) * .04;
+      if (!m.fake && m.mats[0].emissiveMap) m.mats[0].emissiveIntensity = (m.flash > 0 ? 1 : .35 + .3 * Math.max(0, Math.sin(m.ph * (ch ? 8 : 2.5)))); m.tents.forEach((t, i) => t.segs.forEach((sg, k) => { sg.rotation.x = Math.sin(m.ph * 2.5 + i + k * .7) * .35; sg.rotation.z = Math.cos(m.ph * 1.8 + i * 2 + k * .5) * .25; })); const op = m.state === 'chase' || dP < 4 ? .7 + Math.sin(m.ph * 9) * .2 : .04 + Math.max(0, Math.sin(m.ph * .7)) * .15; m.jaws[0].rotation.y = op; m.jaws[1].rotation.y = -op;
       if (m.icon) { m.icon.visible = dP < 30 && m.state !== 'wander'; m.icon.material.map = m.state === 'chase' ? texX : texQ; }
       if (!m.fake && dP < 1.7 && !safe) { m.atk -= dt; if (m.atk <= 0) { m.atk = 1.4; hurtPlayer(12, 'w', g.position); } }
       else m.atk = .5;
@@ -1214,9 +1311,29 @@ function loop(now) {
 // mano / arma in vista
 const hand = new THREE.Group(); hand.scale.setScalar(.6); camera.add(hand);
 const handNoShadow = () => hand.traverse(o => { o.castShadow = false; o.receiveShadow = false; });
-const skin = new THREE.MeshStandardMaterial({ color: 0xc89a78, roughness: .9 });
+// pelle: leggera lucentezza "sheen" che imita la diffusione sottocutanea, micro-rilievo dei pori
+const poreN = ltex('ph/concrete_normal.jpg', false).clone(); poreN.repeat.set(.08, .08);
+const skin = new THREE.MeshPhysicalMaterial({ color: 0xc48c6e, roughness: .52, sheen: .6, sheenColor: new THREE.Color(0xff8a6a), sheenRoughness: .45, normalMap: poreN, normalScale: new THREE.Vector2(.35, .35) });
+const giMat = new THREE.MeshStandardMaterial({ color: 0xe8e4da, roughness: .95, normalMap: ltex('ph/siding_normal.jpg', false).clone(), normalScale: new THREE.Vector2(.25, .25) });
+const nailMat = new THREE.MeshPhysicalMaterial({ color: 0xe8c0b0, roughness: .25, clearcoat: .6 });
+// pugno chiuso in prima persona: dorso, nocche, falangi piegate, pollice sopra le dita, polso
+function makeFist() {
+  const f = new THREE.Group(); const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); f.add(m); return m; };
+  const palm = new RoundedBoxGeometry(.084, .062, .078, 4, .022); add(palm, skin, 0, 0, .012);
+  const X = [-.03, -.01, .01, .029], R = [.0105, .011, .0108, .0095];
+  X.forEach((x, i) => { const r = R[i];
+    add(new THREE.SphereGeometry(r * 1.15, 12, 10), skin, x, .02, -.03);                                       // nocca
+    add(new THREE.CapsuleGeometry(r, .024, 6, 12), skin, x, .016, -.045, Math.PI / 2 - .25);                     // falange prossimale
+    add(new THREE.CapsuleGeometry(r * .95, .018, 6, 12), skin, x, -.006, -.06, .2);                            // falange media, piegata in giù
+    add(new THREE.CapsuleGeometry(r * .9, .012, 6, 12), skin, x, -.026, -.047, -Math.PI / 2 + .35);             // falange distale, rientra nel palmo
+    add(new THREE.BoxGeometry(r * 1.4, .002, r * 1.6), nailMat, x, -.03, -.036, .3); });
+  add(new THREE.CapsuleGeometry(.0125, .03, 6, 12), skin, .036, -.012, -.01, 0, 0, Math.PI / 2 - .5);           // base del pollice
+  add(new THREE.CapsuleGeometry(.011, .03, 6, 12), skin, .012, -.028, -.052, 0, 0, Math.PI / 2 - .15);          // pollice sopra indice e medio
+  add(new THREE.CylinderGeometry(.03, .034, .07, 16), skin, 0, -.006, .075, Math.PI / 2);                       // polso
+  return f;
+}
 const handW = new Map();
-const mkHand = (k, parts) => { const g = new THREE.Group(); parts.forEach(([w, h, d, x, y, z, c]) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * .35), typeof c === 'number' ? regEnv(new THREE.MeshStandardMaterial({ color: c, roughness: .45, metalness: c === 0x333333 || c === 0xcccccc || c === 0x999999 ? .8 : 0 })) : c); m.position.set(x, y, z); g.add(m); }); hand.add(g); handW.set(k, g); };
+const mkHand = (k, parts) => { const g = new THREE.Group(); parts.forEach(([w, h, d, x, y, z, c]) => { if (c === skin) { const f = makeFist(); f.position.set(x, y, z); f.scale.setScalar(1.15); f.rotation.x = -.15; g.add(f); return; } if (c === 0xf0f0f0) { const sl = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, d, 18, 1, true), giMat); sl.material.side = THREE.DoubleSide; sl.rotation.x = Math.PI / 2; sl.position.set(x, y + .02, z + .02); g.add(sl); return; } const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * .35), typeof c === 'number' ? regEnv(new THREE.MeshStandardMaterial({ color: c, roughness: .45, metalness: c === 0x333333 || c === 0xcccccc || c === 0x999999 ? .8 : 0 })) : c); m.position.set(x, y, z); g.add(m); }); hand.add(g); handW.set(k, g); };
 mkHand('fists', [[.09, .08, .12, 0, 0, 0, skin], [.07, .06, .2, 0, -.03, .14, 0xf0f0f0]]);
 mkHand('bo', [[.035, .035, 1.4, 0, .05, -.4, 0x8a5a2b], [.09, .08, .12, 0, 0, .05, skin]]);
 mkHand('knife', [[.02, .03, .22, 0, .02, -.15, 0xcccccc], [.03, .04, .1, 0, .01, 0, 0x2a2018], [.09, .08, .12, 0, 0, .05, skin]]);
